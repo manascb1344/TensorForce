@@ -3,6 +3,9 @@ import { close, logo, menu } from '../../assets/index.js';
 import Button from './Button';
 import { useAuth0 } from '@auth0/auth0-react';
 import { useNavigate } from 'react-router-dom';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger } from '@/components/ui/navigation-menu';
 
 const Navbar = () => {
 	const { isAuthenticated, loginWithRedirect, logout, user, isLoading } =
@@ -31,72 +34,36 @@ const Navbar = () => {
 
         if (isAuthenticated) {
             return (
-                <div className='relative ml-auto'>
-					<img
-						id='avatarButton'
-						type='button'
-						data-dropdown-toggle='userDropdown'
-						data-dropdown-placement='bottom-start'
-						className='w-10 h-10 rounded-full cursor-pointer'
-						src={user.picture}
-						referrerPolicy='no-referrer'
-						alt='User dropdown'
-						onClick={() => setToggle(!toggle)}
-					/>
-
-					{toggle && (
-                        <div
-                            id='userDropdown'
-                            className='z-20 glass-card elevated divide-y divide-white/10 rounded-xl w-56 absolute top-16 right-0 mt-2 p-2'
-                            onClick={e => e.stopPropagation()}
-                        >
+                <div className='ml-auto'>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<img
+								className='w-10 h-10 rounded-full cursor-pointer'
+								src={user.picture}
+								referrerPolicy='no-referrer'
+								alt='User dropdown'
+							/>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent className="w-56 glass-card elevated" align="end">
 							<div className='px-4 py-3 text-sm text-gray-900 dark:text-white'>
 								<div className='font-medium truncate'>{user.email}</div>
 							</div>
-                            <ul
-                                className='py-2 text-sm text-white/80'
-                                aria-labelledby='avatarButton'
-                            >
-								<li>
-									<a
-										href='#'
-                                        className='block px-4 py-2 rounded-lg hover:bg-white/10'
-										onClick={handleDashboardClick}
-									>
-										Dashboard
-									</a>
-								</li>
-								<li>
-									<a
-										href='#'
-                                        className='block px-4 py-2 rounded-lg hover:bg-white/10'
-									>
-										Settings
-									</a>
-								</li>
-								<li>
-									<a
-										href='#'
-                                        className='block px-4 py-2 rounded-lg hover:bg-white/10'
-									>
-										Earnings
-									</a>
-								</li>
-							</ul>
-							<div className='py-1'>
-								<a
-									href='#'
-                                    className='block px-4 py-2 text-sm text-white/90 rounded-lg hover:bg-white/10'
-									onClick={e => {
-										e.preventDefault();
-										handleLogout();
-									}}
-								>
-									Sign out
-								</a>
-							</div>
-						</div>
-					)}
+							<DropdownMenuSeparator />
+							<DropdownMenuItem onClick={handleDashboardClick}>
+								Dashboard
+							</DropdownMenuItem>
+							<DropdownMenuItem>
+								Settings
+							</DropdownMenuItem>
+							<DropdownMenuItem>
+								Earnings
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem onClick={handleLogout}>
+								Sign out
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			);
 		} else {
@@ -105,34 +72,40 @@ const Navbar = () => {
 	};
 
 	return (
-        <nav className='w-full flex py-4 items-center navbar sticky top-0 z-10 backdrop-blur supports-[backdrop-filter]:bg-black/30 bg-black/10'>
+        <nav className='w-full flex py-4 items-center navbar sticky top-0 z-10 backdrop-blur-md supports-[backdrop-filter]:bg-black/40 bg-black/20 border-b border-white/10'>
 			<img
 				src={logo}
 				alt='TensorForce'
-                className='w-[124px] h-[32px] cursor-pointer'
+                className='w-[124px] h-[32px] cursor-pointer hover:scale-105 transition-transform duration-300'
 				onClick={() => navigate('/')}
 			/>
 
 			<ul className='list-none sm:flex hidden items-center flex-1 ml-6'>
-                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-white'>
-					<a href='/#home'>Home</a>
+                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-cyan-300 transition-colors duration-300 relative group'>
+					<a href='/#home' className='relative z-10'>Home</a>
+					<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 				</li>
 
-                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-white'>
-					<a href='/#features'>Features</a>
+                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-cyan-300 transition-colors duration-300 relative group'>
+					<a href='/#features' className='relative z-10'>Features</a>
+					<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 				</li>
-                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-white'>
-					<a href='/#product'>Product</a>
+                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-cyan-300 transition-colors duration-300 relative group'>
+					<a href='/#product' className='relative z-10'>Product</a>
+					<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 				</li>
-                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-white'>
-					<a href='/#clients'>Clients</a>
+                <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 mr-8 hover:text-cyan-300 transition-colors duration-300 relative group'>
+					<a href='/#clients' className='relative z-10'>Clients</a>
+					<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 				</li>
-                <li className='font-poppins font-normal cursor-pointer text-[16px] mr-8 text-white/80 hover:text-white'>
-					<a href='/contact'>Contact Us</a>
+                <li className='font-poppins font-normal cursor-pointer text-[16px] mr-8 text-white/80 hover:text-cyan-300 transition-colors duration-300 relative group'>
+					<a href='/contact' className='relative z-10'>Contact Us</a>
+					<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 				</li>
 				{isAuthenticated && (
-                    <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 hover:text-white'>
-                        <a href='/dashboard'>Dashboard</a>
+                    <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/80 hover:text-cyan-300 transition-colors duration-300 relative group'>
+                        <a href='/dashboard' className='relative z-10'>Dashboard</a>
+						<div className='absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-400 to-blue-400 group-hover:w-full transition-all duration-300' />
 					</li>
 				)}
 			</ul>
@@ -140,41 +113,39 @@ const Navbar = () => {
 			{renderProfileButton()}
 
             <div className='sm:hidden flex flex-1 justify-end items-center'>
-				<img
-					src={toggle ? close : menu}
-					alt='menu'
-                    className='w-[28px] h-[28px] object-contain cursor-pointer'
-					onClick={() => setToggle(!toggle)}
-				/>
-
-				<div
-					className={`${
-						toggle ? 'flex' : 'hidden'
-                    } p-6 glass-card elevated absolute top-16 right-2 mx-4 my-2 min-w-[180px] rounded-xl sidebar`}
-				>
-					<ul className='list-none flex flex-col justify-end items-center flex-1'>
-                        <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 mb-4 hover:text-white'>
-							<a href='/#home'>Home</a>
-						</li>
-                        <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 mb-4 hover:text-white'>
-							<a href='/#features'>Features</a>
-						</li>
-                        <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 mb-4 hover:text-white'>
-							<a href='/#product'>Product</a>
-						</li>
-                        <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 mb-4 hover:text-white'>
-							<a href='/#clients'>Clients</a>
-						</li>
-                        <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 mb-2 hover:text-white'>
-							<a href='/contact'>Contact Us</a>
-						</li>
-						{isAuthenticated && (
-                            <li className='font-poppins font-normal cursor-pointer text-[16px] text-white/90 hover:text-white'>
-                                <a href='/dashboard'>Dashboard</a>
-							</li>
-						)}
-					</ul>
-				</div>
+				<Sheet open={toggle} onOpenChange={setToggle}>
+					<SheetTrigger asChild>
+						<img
+							src={menu}
+							alt='menu'
+							className='w-[28px] h-[28px] object-contain cursor-pointer'
+						/>
+					</SheetTrigger>
+					<SheetContent side="right" className="glass-card elevated">
+						<div className="flex flex-col space-y-4 mt-8">
+							<a href='/#home' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+								Home
+							</a>
+							<a href='/#features' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+								Features
+							</a>
+							<a href='/#product' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+								Product
+							</a>
+							<a href='/#clients' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+								Clients
+							</a>
+							<a href='/contact' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+								Contact Us
+							</a>
+							{isAuthenticated && (
+								<a href='/dashboard' className='font-poppins font-normal text-[16px] text-white/90 hover:text-white'>
+									Dashboard
+								</a>
+							)}
+						</div>
+					</SheetContent>
+				</Sheet>
 			</div>
 		</nav>
 	);

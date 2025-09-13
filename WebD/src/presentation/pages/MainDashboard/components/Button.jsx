@@ -1,5 +1,6 @@
 import React from 'react';
-
+import { Button as ShadcnButton } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useStateContext } from '../contexts/ContextProvider';
 
 const sizeClassMap = {
@@ -17,11 +18,13 @@ const Button = ({
   icon,
   bgColor = '#3B82F6',
   color = '#ffffff',
-  // bgHoverColor is not used for Tailwind safety; apply generic hover effect
   size = 'md',
   text,
   borderRadius = '10px',
   width = 'auto',
+  variant = 'default',
+  className,
+  ...props
 }) => {
   const { setIsClicked, initialState } = useStateContext();
 
@@ -29,15 +32,17 @@ const Button = ({
   const widthClasses = widthClassMap[width] || widthClassMap.auto;
 
   return (
-    <button
+    <ShadcnButton
       type='button'
       onClick={() => setIsClicked(initialState)}
+      variant={variant}
       style={{ backgroundColor: bgColor, color, borderRadius }}
-      className={`${sizeClasses} ${widthClasses} rounded-lg hover:opacity-90 transition focus:outline-none focus:ring-2 focus:ring-offset-0 focus:ring-blue-400 hover:drop-shadow-xl`}
+      className={cn(sizeClasses, widthClasses, 'rounded-lg hover:opacity-90 transition focus:outline-none focus:ring-2 focus:ring-offset-0 focus:ring-blue-400 hover:drop-shadow-xl', className)}
+      {...props}
     >
       {icon ? <span className='mr-2 inline-flex'>{icon}</span> : null}
       {text}
-    </button>
+    </ShadcnButton>
   );
 };
 

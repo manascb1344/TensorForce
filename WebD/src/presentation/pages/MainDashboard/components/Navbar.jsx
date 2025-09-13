@@ -69,17 +69,24 @@ const Navbar = () => {
 	}
 
     return (
-        <div className='flex justify-between p-2 md:mx-6 relative sticky top-0 z-10 backdrop-blur supports-[backdrop-filter]:bg-black/20 bg-black/10 rounded-xl'>
+        <div className='flex justify-between items-center p-4 md:mx-6 relative sticky top-0 z-10 backdrop-blur-md supports-[backdrop-filter]:bg-black/30 bg-black/20 rounded-2xl border border-white/10 shadow-2xl'>
 			<NavButton
 				title='Menu'
 				customFunc={() => setActiveMenu(prevActiveMenu => !prevActiveMenu)}
 				color={theme.color}
 				icon={<AiOutlineMenu />}
 			/>
-			<div className='flex'>
+			<div className='flex items-center gap-4'>
+				{/* Market Status Indicator */}
+				<div className='hidden md:flex items-center gap-2 px-3 py-2 bg-green-500/20 border border-green-400/30 rounded-lg'>
+					<div className='w-2 h-2 bg-green-400 rounded-full animate-pulse' />
+					<span className='text-green-300 text-sm font-medium'>Market Open</span>
+				</div>
+				
+				{/* User Profile */}
 				<Tippy content='Profile' placement='bottom'>
 					<div
-						className='flex items-center gap-2 cursor-pointer p-1 hover:bg-light-gray rounded-lg'
+						className='flex items-center gap-3 cursor-pointer p-2 hover:bg-white/10 rounded-xl transition-all duration-300 group'
 						onClick={() =>
 							setIsClicked(prevState => ({
 								...prevState,
@@ -87,19 +94,24 @@ const Navbar = () => {
 							}))
 						}
 					>
-                        <img
-                            className='rounded-full w-8 h-8'
-                            src={(user?.picture || rawUser?.picture) || svg}
-                            referrerPolicy='no-referrer'
-                            alt='User Avatar'
-                        />
-						<p>
-							<span className='text-gray-400 text-14'> Hi,</span>
-							<span className='text-gray-400 font-bold ml-1 text-14'>
-                                {user?.name || rawUser?.name || 'User'}
-							</span>
-						</p>
-						<MdKeyboardArrowDown className='text-gray-400 text-14' />
+                        <div className='relative'>
+                            <img
+                                className='rounded-full w-10 h-10 border-2 border-cyan-400/30 group-hover:border-cyan-300/60 transition-colors duration-300'
+                                src={(user?.picture || rawUser?.picture) || svg}
+                                referrerPolicy='no-referrer'
+                                alt='User Avatar'
+                            />
+                            <div className='absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-black' />
+                        </div>
+						<div className='hidden md:block'>
+							<p className='text-white text-sm font-medium group-hover:text-cyan-300 transition-colors duration-300'>
+								Hi, {user?.name || rawUser?.name || 'User'}
+							</p>
+							<p className='text-gray-400 text-xs'>
+								{user?.email || rawUser?.email || 'user@example.com'}
+							</p>
+						</div>
+						<MdKeyboardArrowDown className='text-gray-400 text-lg group-hover:text-cyan-300 transition-colors duration-300' />
 					</div>
 				</Tippy>
 				{isClicked.userProfile && <UserProfile />}

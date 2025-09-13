@@ -1,6 +1,7 @@
 import React from 'react';
 import { stats } from '../../shared/constants/appConstants.js';
 import styles from '../../style.js';
+import { Card, CardContent } from '@/components/ui/card';
 
 const Stats = () => (
     <section className={`${styles.flexCenter} flex-row flex-wrap sm:mb-16 mb-10`}>
@@ -18,11 +19,13 @@ const Stats = () => (
       </div>
     )
     )} */}
-        <div className='glass-card elevated rounded-2xl px-6 py-4'>
-            <p className='font-poppins font-normal xs:text-[18px] text-[14px] xs:leading-[24px] leading-[20px] text-white/80 uppercase tracking-wide'>
-                Trusted by Traders and Investors Worldwide
-            </p>
-        </div>
+        <Card className='glass-card elevated rounded-2xl px-6 py-4'>
+            <CardContent className="p-0">
+                <p className='font-poppins font-normal xs:text-[18px] text-[14px] xs:leading-[24px] leading-[20px] text-white/80 uppercase tracking-wide'>
+                    Trusted by Traders and Investors Worldwide
+                </p>
+            </CardContent>
+        </Card>
 	</section>
 );
 

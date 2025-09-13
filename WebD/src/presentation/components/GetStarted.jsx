@@ -1,9 +1,13 @@
 import React from 'react';
 import styles from '../../style.js';
 import { arrowUp } from '../../assets/index.js';
+import { Button } from '@/components/ui/button';
 
 const GetStarted = () => (
-    <div className={`${styles.flexCenter} w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-blue-gradient p-[2px] cursor-pointer`}>
+    <Button 
+		className={`${styles.flexCenter} w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-blue-gradient p-[2px] cursor-pointer hover:scale-105 transition-transform duration-300`}
+		variant="ghost"
+	>
 		<div
 			className={`${styles.flexCenter} flex-col bg-primary w-[100%] h-[100%] rounded-full`}
 		>
@@ -22,7 +26,7 @@ const GetStarted = () => (
 				<span className='text-gradient'>Started</span>
 			</p>
 		</div>
-	</div>
+	</Button>
 );
 
 export default GetStarted;

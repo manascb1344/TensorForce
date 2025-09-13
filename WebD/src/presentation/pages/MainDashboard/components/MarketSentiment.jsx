@@ -67,21 +67,51 @@ const MarketSentiment = ({ averageSentiment }) => {
 	}, [averageSentiment]);
 
 	return (
-		<div className='flex flex-col bg-white dark:text-gray-200 dark:bg-secondary-dark-bg p-6 rounded-2xl w-96 md:w-760'>
-			<div className='self-start flex flex-grow'>
-				<p className='text-xl font-semibold mb-2'>Market Sentiment</p>
+		<div className='glass-card elevated rounded-2xl p-6 border border-white/10 hover:border-cyan-400/30 transition-all duration-300'>
+			<div className='flex items-center justify-between mb-6'>
+				<h3 className='text-xl font-bold text-white'>Market Sentiment</h3>
+				<div className='flex items-center gap-2'>
+					<div className='w-2 h-2 bg-green-400 rounded-full animate-pulse' />
+					<span className='text-xs text-gray-400'>Live</span>
+				</div>
 			</div>
+			
 			{averageSentiment > 0 && (
-				<div className='text-center mb-4'>
-					<p className='text-lg font-semibold'>{sentimentLabel}</p>
+				<div className='text-center mb-6'>
+					<div className='inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-400/30'>
+						<div className={`w-2 h-2 rounded-full ${
+							sentimentLabel === 'Positive' ? 'bg-green-400' :
+							sentimentLabel === 'Slightly Positive' ? 'bg-blue-400' :
+							sentimentLabel === 'Neutral' ? 'bg-yellow-400' :
+							sentimentLabel === 'Slightly Negative' ? 'bg-orange-400' : 'bg-red-400'
+						}`} />
+						<p className='text-lg font-semibold text-white'>{sentimentLabel}</p>
+					</div>
 				</div>
 			)}
-			<div className='flex-grow md:w-full overflow-auto'>
+			
+			<div className='flex justify-center'>
 				<GaugeChart
 					id='gauge-chart2'
 					nrOfLevels={20}
 					percent={averageSentiment}
 				/>
+			</div>
+			
+			{/* Additional sentiment indicators */}
+			<div className='mt-6 grid grid-cols-3 gap-4'>
+				<div className='text-center'>
+					<p className='text-2xl font-bold text-green-400'>+12%</p>
+					<p className='text-xs text-gray-400'>Bullish</p>
+				</div>
+				<div className='text-center'>
+					<p className='text-2xl font-bold text-yellow-400'>45%</p>
+					<p className='text-xs text-gray-400'>Neutral</p>
+				</div>
+				<div className='text-center'>
+					<p className='text-2xl font-bold text-red-400'>-8%</p>
+					<p className='text-xs text-gray-400'>Bearish</p>
+				</div>
 			</div>
 		</div>
 	);

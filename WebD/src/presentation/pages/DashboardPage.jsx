@@ -36,9 +36,10 @@ const DashboardPage = () => {
     return (
         <MDContextProvider>
         <div className={isDarkMode ? 'dark' : ''}>
-			<div className='flex relative dark:bg-main-dark-bg'>
+			<div className='flex relative dark:bg-main-dark-bg min-h-screen'>
+				{/* Sidebar */}
 				{activeMenu ? (
-					<div className='w-72 fixed sidebar dark:bg-secondary-dark-bg bg-white'>
+					<div className='w-72 fixed sidebar dark:bg-secondary-dark-bg bg-white z-30'>
 						<Sidebar />
 					</div>
 				) : (
@@ -47,18 +48,21 @@ const DashboardPage = () => {
 					</div>
 				)}
 
+				{/* Main Content */}
 				<div
 					className={
 						activeMenu
-							? 'dark:bg-main-dark-bg bg-main-bg min-h-screen md:ml-72 w-full'
-							: 'dark:bg-main-dark-bg bg-main-bg min-h-screen w-full flex-2'
+							? 'dark:bg-main-dark-bg bg-main-bg min-h-screen md:ml-72 w-full transition-all duration-300'
+							: 'dark:bg-main-dark-bg bg-main-bg min-h-screen w-full flex-2 transition-all duration-300'
 					}
 				>
-					<div className='fixed md:static bg-main-bg dark:bg-main-dark-bg navber w-full'>
+					{/* Navbar */}
+					<div className='fixed md:static bg-main-bg dark:bg-main-dark-bg navber w-full z-20'>
 						<Navbar />
 					</div>
 
-					<div>
+					{/* Page Content */}
+					<div className='pt-16 md:pt-0'>
 						{theme.settingsOpen && <ThemeSettings />}
 						<StockContextProvider>
 							<Routes>

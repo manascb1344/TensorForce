@@ -2,6 +2,7 @@ import styles, { layout } from '../../style.js';
 import Lottie from 'lottie-react';
 import animationData from '../../assets/Cb7PYb6sBk.json';
 import Button from './Button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 const CardDeal = () => (
     <section className={layout.section}>
@@ -20,12 +21,16 @@ const CardDeal = () => (
 		</div>
 
         <div className={layout.sectionImg}>
-			<Lottie
-				animationData={animationData}
-				loop={true}
-				autoplay={true}
-				style={{ width: '100%', height: '100%' }}
-			/>
+			<Card className="relative overflow-hidden">
+				<CardContent className="p-0">
+					<Lottie
+						animationData={animationData}
+						loop={true}
+						autoplay={true}
+						style={{ width: '100%', height: '100%' }}
+					/>
+				</CardContent>
+			</Card>
             {/* subtle glow start */}
             <div className='absolute z-[0] w-[30%] h-[30%] right-10 bottom-10 blue__gradient' />
             {/* subtle glow end */}

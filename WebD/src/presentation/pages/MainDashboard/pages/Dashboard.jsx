@@ -153,60 +153,101 @@ const Dashboard = () => {
 	);
 
 	return (
-		<div className='mt-12 mb-24'>
+		<div className='mt-8 mb-24 px-4 md:px-6'>
+			{/* Market Status Banner */}
 			{marketStatus && (
-				<div className='flex justify-center text-gray-200 mb-12 text-2xl'>
-					<p>
-						Market is <strong>{marketStatus}</strong>
-					</p>
+				<div className='flex justify-center mb-8'>
+					<div className='glass-card elevated rounded-2xl px-6 py-4 border border-white/10'>
+						<div className='flex items-center gap-3'>
+							<div className={`w-3 h-3 rounded-full ${marketStatus === 'Open' ? 'bg-green-400 animate-pulse' : 'bg-red-400'}`} />
+							<p className='text-white text-lg font-medium'>
+								Market is <span className={`font-bold ${marketStatus === 'Open' ? 'text-green-400' : 'text-red-400'}`}>{marketStatus}</span>
+							</p>
+						</div>
+					</div>
 				</div>
 			)}
-			<div className='flex flex-wrap lg:flex-nowrap justify-center '>
-				<div className='flex m-3 flex-wrap justify-center gap-1 items-center'>
-					{earningData.map(item => (
-						<div
-							key={item.title}
-							className='h-44 text-gray-200 bg-secondary-dark-bg md:w-56  p-4 pt-9 rounded-2xl '
-						>
+
+			{/* Account Overview Cards */}
+			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8'>
+				{earningData.map((item, index) => (
+					<div
+						key={item.title}
+						className='group glass-card elevated rounded-2xl p-6 border border-white/10 hover:border-cyan-400/30 transition-all duration-300 hover:scale-105 hover:shadow-2xl hover:shadow-cyan-500/10 animate-fade-in-up'
+						style={{ animationDelay: `${index * 100}ms` }}
+					>
+						<div className='flex items-center justify-between mb-4'>
 							<button
 								type='button'
 								style={{
 									color: item.iconColor,
 									backgroundColor: item.iconBg,
 								}}
-								className='text-2xl opacity-0.9 rounded-full  p-4 hover:drop-shadow-xl'
+								className='text-2xl rounded-xl p-3 hover:scale-110 transition-transform duration-300 shadow-lg'
 							>
 								{item.icon}
 							</button>
-							<p className='mt-3'>
-								<span className={`text-lg font-semibold text-${item.pcColor}`}>
-									{item.amount}
-								</span>
-								<span className={`text-sm text-${item.pcColor} ml-2`}>
+							{item.percentage && (
+								<span className={`text-sm font-semibold px-2 py-1 rounded-full ${
+									item.pcColor === 'green-600' 
+										? 'bg-green-500/20 text-green-400 border border-green-400/30' 
+										: 'bg-red-500/20 text-red-400 border border-red-400/30'
+								}`}>
 									{item.percentage}
 								</span>
-							</p>
-							<p className='text-sm text-gray-400  mt-1'>{item.title}</p>
+							)}
 						</div>
-					))}
-				</div>
+						<div>
+							<p className='text-2xl font-bold text-white mb-1 group-hover:text-cyan-300 transition-colors duration-300'>
+								{item.amount || '---'}
+							</p>
+							<p className='text-sm text-gray-400 font-medium'>{item.title}</p>
+						</div>
+						<div className='mt-4 h-1 bg-gradient-to-r from-cyan-400/20 to-blue-500/20 rounded-full overflow-hidden'>
+							<div className='h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full animate-pulse' />
+						</div>
+					</div>
+				))}
 			</div>
 
-			<div className='flex gap-10 flex-wrap justify-center'>
-                <div className='bg-secondary-dark-bg m-3 p-4 rounded-2xl md:w-780 glass-card elevated'>
-					<AreaChart />
-				</div>
-				<div>
-					<div
-                        className=' rounded-2xl md:w-400 mt-3 mb-3 glass-card elevated'
-						style={{ backgroundColor: currentColor }}
-					>
-						<QuickTrade />
+			{/* Main Content Grid */}
+			<div className='grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8'>
+				{/* Chart Section */}
+				<div className='xl:col-span-2 glass-card elevated rounded-2xl p-6 border border-white/10 hover:border-cyan-400/30 transition-all duration-300'>
+					<div className='flex items-center justify-between mb-6'>
+						<h3 className='text-xl font-bold text-white'>Portfolio Performance</h3>
+						<div className='flex gap-2'>
+							<button className='px-3 py-1 text-xs font-medium text-cyan-400 bg-cyan-500/20 border border-cyan-400/30 rounded-lg hover:bg-cyan-500/30 transition-colors duration-300'>
+								1D
+							</button>
+							<button className='px-3 py-1 text-xs font-medium text-gray-400 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors duration-300'>
+								1W
+							</button>
+							<button className='px-3 py-1 text-xs font-medium text-gray-400 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors duration-300'>
+								1M
+							</button>
+							<button className='px-3 py-1 text-xs font-medium text-gray-400 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors duration-300'>
+								1Y
+							</button>
+						</div>
+					</div>
+					<div className='h-80 flex items-center justify-center'>
+						<AreaChart />
 					</div>
 				</div>
+
+				{/* Quick Trade Section */}
+				<div className='glass-card elevated rounded-2xl p-6 border border-white/10 hover:border-cyan-400/30 transition-all duration-300'>
+					<div className='flex items-center justify-between mb-6'>
+						<h3 className='text-xl font-bold text-white'>Quick Trade</h3>
+						<div className='w-2 h-2 bg-green-400 rounded-full animate-pulse' />
+					</div>
+					<QuickTrade />
+				</div>
 			</div>
 
-			<div className='flex gap-10 m-4 flex-wrap justify-center'>
+			{/* Bottom Widgets */}
+			<div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
 				<RecentTrnx />
 				<MarketSentiment averageSentiment={0.76} />
 			</div>

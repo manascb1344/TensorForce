@@ -11,10 +11,10 @@ const ToggleButton = ({
 	<button
 		type='button'
 		onClick={() => onChange(value)}
-		className={`px-4 py-2 border rounded-l-md transition-colors ${
+		className={`px-4 py-3 border rounded-lg transition-all duration-300 font-medium ${
 			selected === value
-				? 'bg-blue-500 text-white border-blue-500'
-				: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+				? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white border-cyan-400 shadow-lg shadow-cyan-500/25 scale-105'
+				: 'bg-white/5 text-gray-300 border-white/20 hover:bg-white/10 hover:text-white hover:border-cyan-400/30'
 		} ${className}`}
 	>
 		{children}
@@ -22,18 +22,13 @@ const ToggleButton = ({
 );
 
 const ToggleButtonGroup = ({ value, onChange, children }) => (
-	<div className='flex'>
+	<div className='flex gap-2'>
 		{React.Children.map(children, (child, index) => {
 			if (React.isValidElement(child)) {
 				return React.cloneElement(child, {
 					selected: value,
 					onChange,
-					className:
-						index === 0
-							? 'rounded-l-md'
-							: index === React.Children.count(children) - 1
-								? 'rounded-r-md border-l-0'
-								: 'border-l-0',
+					className: 'flex-1',
 				});
 			}
 			return child;
@@ -52,72 +47,71 @@ const QuickTrade = () => {
 	};
 
 	return (
-        <div className='bg-white dark:bg-gray-800 rounded-lg p-6 shadow-sm'>
-			<h3 className='text-lg font-semibold mb-4 text-gray-800 dark:text-gray-200'>
-				Quick Trade
-			</h3>
-
-			<div className='space-y-4'>
-				<div>
-					<label className='block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2'>
-						Trade Type
-					</label>
-					<ToggleButtonGroup value={tradeType} onChange={setTradeType}>
-						<ToggleButton value='buy'>
-							<BsArrowUp className='inline mr-1' />
-							Buy
-						</ToggleButton>
-						<ToggleButton value='sell'>
-							<BsArrowDown className='inline mr-1' />
-							Sell
-						</ToggleButton>
-					</ToggleButtonGroup>
-				</div>
-
-				<div>
-					<label className='block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2'>
-						Quantity
-					</label>
-					<input
-						type='number'
-						value={quantity}
-						onChange={e => setQuantity(parseInt(e.target.value) || 0)}
-						className='w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white'
-						min='1'
-					/>
-				</div>
-
-				<div>
-					<label className='block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2'>
-						Price per Share
-					</label>
-					<input
-						type='number'
-						value={price}
-						onChange={e => setPrice(parseFloat(e.target.value) || 0)}
-						className='w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white'
-						step='0.01'
-						min='0'
-					/>
-				</div>
-
-				<div className='bg-gray-50 dark:bg-gray-700 p-3 rounded-md'>
-					<p className='text-sm text-gray-600 dark:text-gray-400'>
-						Total: ${(quantity * price).toFixed(2)}
-					</p>
-				</div>
-
-                <button
-                    onClick={handleTrade}
-                    className={`w-full py-2 px-4 rounded-lg font-medium transition-colors ${
-                        tradeType === 'buy'
-                            ? 'bg-green-500 hover:bg-green-600 text-white'
-                            : 'bg-red-500 hover:bg-red-600 text-white'
-                    }`}
-                >
-					{tradeType === 'buy' ? 'Buy' : 'Sell'} Shares
-				</button>
+        <div className='space-y-6'>
+			<div>
+				<label className='block text-sm font-medium text-gray-300 mb-3'>
+					Trade Type
+				</label>
+				<ToggleButtonGroup value={tradeType} onChange={setTradeType}>
+					<ToggleButton value='buy'>
+						<BsArrowUp className='inline mr-2 text-lg' />
+						Buy
+					</ToggleButton>
+					<ToggleButton value='sell'>
+						<BsArrowDown className='inline mr-2 text-lg' />
+						Sell
+					</ToggleButton>
+				</ToggleButtonGroup>
 			</div>
+
+			<div>
+				<label className='block text-sm font-medium text-gray-300 mb-3'>
+					Quantity
+				</label>
+				<input
+					type='number'
+					value={quantity}
+					onChange={e => setQuantity(parseInt(e.target.value) || 0)}
+					className='w-full px-4 py-3 bg-white/5 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 focus:border-cyan-400/50 transition-all duration-300'
+					placeholder='Enter quantity'
+					min='1'
+				/>
+			</div>
+
+			<div>
+				<label className='block text-sm font-medium text-gray-300 mb-3'>
+					Price per Share
+				</label>
+				<input
+					type='number'
+					value={price}
+					onChange={e => setPrice(parseFloat(e.target.value) || 0)}
+					className='w-full px-4 py-3 bg-white/5 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 focus:border-cyan-400/50 transition-all duration-300'
+					placeholder='Enter price'
+					step='0.01'
+					min='0'
+				/>
+			</div>
+
+			<div className='glass-card elevated p-4 rounded-xl border border-white/10'>
+				<div className='flex justify-between items-center'>
+					<span className='text-sm text-gray-400'>Total:</span>
+					<span className='text-xl font-bold text-white'>
+						${(quantity * price).toFixed(2)}
+					</span>
+				</div>
+			</div>
+
+            <button
+                onClick={handleTrade}
+                className={`w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 transform hover:scale-105 shadow-lg ${
+                    tradeType === 'buy'
+                        ? 'bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-400 hover:to-emerald-400 text-white shadow-green-500/25'
+                        : 'bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-400 hover:to-rose-400 text-white shadow-red-500/25'
+                }`}
+            >
+				{tradeType === 'buy' ? 'Buy' : 'Sell'} Shares
+			</button>
 		</div>
 	);
 };

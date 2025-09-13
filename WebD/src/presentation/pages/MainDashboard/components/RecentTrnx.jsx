@@ -45,46 +45,68 @@ const RecentTrnx = () => {
     };
 
 	return (
-		<div className='bg-white text-gray-900 dark:bg-secondary-dark-bg dark:text-gray-200 p-6 rounded-2xl'>
-			<div className='flex justify-between items-center gap-2'>
-				<p className='text-xl font-semibold'>Recent Transactions</p>
+		<div className='glass-card elevated rounded-2xl p-6 border border-white/10 hover:border-cyan-400/30 transition-all duration-300'>
+			<div className='flex justify-between items-center mb-6'>
+				<h3 className='text-xl font-bold text-white'>Recent Transactions</h3>
 				<button
 					type='button'
-					className={`text-sm ${currentColor} hover:underline`}
+					className='text-sm text-cyan-400 hover:text-cyan-300 font-medium px-3 py-1 rounded-lg hover:bg-cyan-500/10 transition-all duration-300'
 					onClick={handleAllOrdersClick}
 				>
-					All Orders
+					All Orders →
 				</button>
 			</div>
 			{loading ? (
-				<p>Loading...</p>
+				<div className='flex items-center justify-center py-12'>
+					<div className='flex space-x-2'>
+						<div className='w-3 h-3 bg-cyan-400 rounded-full animate-bounce' />
+						<div className='w-3 h-3 bg-cyan-400 rounded-full animate-bounce' style={{ animationDelay: '0.1s' }} />
+						<div className='w-3 h-3 bg-cyan-400 rounded-full animate-bounce' style={{ animationDelay: '0.2s' }} />
+					</div>
+				</div>
 			) : recentTransactions.length > 0 ? (
-				<div className='mt-10 w-72 md:w-400'>
+				<div className='space-y-4'>
 					{recentTransactions.map(
-						({ id, symbol, side, qty, pcColor, price }) => (
-							<div key={id} className='flex justify-between mt-4'>
-								<div className='flex gap-4'>
-									<button
-										type='button'
-										className='text-2xl rounded-lg p-4 hover:drop-shadow-xl'
-									>
-										{symbol}
-									</button>
+						({ id, symbol, side, qty, pcColor, price }, index) => (
+							<div key={id} className='flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/10 hover:bg-white/10 transition-all duration-300 animate-fade-in-up' style={{ animationDelay: `${index * 100}ms` }}>
+								<div className='flex items-center gap-4'>
+									<div className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-white ${
+										side === 'buy' 
+											? 'bg-gradient-to-br from-green-500 to-emerald-500' 
+											: 'bg-gradient-to-br from-red-500 to-rose-500'
+									}`}>
+										{symbol?.charAt(0) || 'T'}
+									</div>
 									<div>
-										<p className='text-md font-semibold'>Order: {side}</p>
-										<p className='text-sm text-gray-400'>Quantity: {qty}</p>
+										<p className='text-white font-semibold'>{symbol || 'Unknown'}</p>
+										<p className='text-sm text-gray-400 capitalize'>{side} • {qty} shares</p>
 									</div>
 								</div>
-								<p className={`text-${pcColor}`}>{price}</p>
+								<div className='text-right'>
+									<p className={`text-lg font-bold ${
+										side === 'buy' ? 'text-green-400' : 'text-red-400'
+									}`}>
+										${price || '0.00'}
+									</p>
+									<p className='text-xs text-gray-400'>Total</p>
+								</div>
 							</div>
 						)
 					)}
 				</div>
 			) : (
-				<p>No recent transactions available</p>
+				<div className='text-center py-12'>
+					<div className='w-16 h-16 bg-gray-500/20 rounded-full flex items-center justify-center mx-auto mb-4'>
+						<svg className='w-8 h-8 text-gray-400' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+							<path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' />
+						</svg>
+					</div>
+					<p className='text-gray-400 text-sm'>No recent transactions available</p>
+				</div>
 			)}
 		</div>
 	);
 };
 
 export default RecentTrnx;
+
