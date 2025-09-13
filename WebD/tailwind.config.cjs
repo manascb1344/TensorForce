@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: ["class"],
   content: [
     "./index.html",
     "./src/**/*.{js,jsx,ts,tsx}",
@@ -11,6 +12,14 @@ module.exports = {
       screens: {
         '2xl': '1400px'
       }
+    },
+    screens: {
+      xs: '480px',
+      ss: '620px',
+      sm: '768px',
+      md: '1060px',
+      lg: '1200px',
+      xl: '1700px'
     },
     extend: {
       fontFamily: {
@@ -116,15 +125,7 @@ module.exports = {
         '590': '590px'
       },
       backgroundImage: {
-        'hero-pattern': "url('https://i.ibb.co/MkvLDfb/Rectangle-4389.png')"
-      },
-      screens: {
-        xs: '480px',
-        ss: '620px',
-        sm: '768px',
-        md: '1060px',
-        lg: '1200px',
-        xl: '1700px'
+        'hero-pattern': 'url("https://example.com/hero-pattern.jpg")'
       },
       keyframes: {
         'accordion-down': {

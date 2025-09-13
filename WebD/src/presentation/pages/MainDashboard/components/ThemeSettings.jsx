@@ -1,87 +1,85 @@
 import React from 'react';
 import { MdOutlineCancel } from 'react-icons/md';
 import { BsCheck } from 'react-icons/bs';
-import Tippy from '@tippyjs/react';
 
 import { themeColors } from '../data/dummy';
 import { useTheme } from '../../../hooks/useTheme';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const ThemeSettings = () => {
 	const { theme, setMode, setColor, toggleSettings } = useTheme();
 
 	return (
 		<div className='bg-half-transparent w-screen fixed nav-item top-0 right-0'>
-			<div className='float-right h-screen dark:text-gray-200  bg-white dark:bg-[#484B52] w-400'>
-				<div className='flex justify-between items-center p-4 ml-4'>
-					<p className='font-semibold text-lg'>Settings</p>
-					<button
-						type='button'
+			<Card className='float-right h-screen dark:text-gray-200 w-400'>
+				<CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+					<CardTitle className='text-lg font-semibold'>Settings</CardTitle>
+					<Button
+						variant="ghost"
+						size="icon"
 						onClick={toggleSettings}
-						style={{ color: 'rgb(153, 171, 180)', borderRadius: '50%' }}
-						className='text-2xl p-3 hover:drop-shadow-xl hover:bg-light-gray'
+						className='text-2xl hover:drop-shadow-xl'
 					>
 						<MdOutlineCancel />
-					</button>
-				</div>
-				<div className='flex-col border-t-1 border-color p-4 ml-4'>
-					<p className='font-semibold text-xl '>Theme Option</p>
-
-					<div className='mt-4'>
-						<input
-							type='radio'
-							id='light'
-							name='theme'
-							value='Light'
-							className='cursor-pointer'
-							onChange={e => setMode(e.target.value)}
-							checked={theme.mode === 'Light'}
-						/>
-						<label htmlFor='light' className='ml-2 text-md cursor-pointer'>
-							Light
-						</label>
+					</Button>
+				</CardHeader>
+				<CardContent className='space-y-6'>
+					<div className='space-y-4'>
+						<h3 className='font-semibold text-xl'>Theme Option</h3>
+						<RadioGroup
+							value={theme.mode}
+							onValueChange={setMode}
+							className='space-y-2'
+						>
+							<div className='flex items-center space-x-2'>
+								<RadioGroupItem value='Light' id='light' />
+								<Label htmlFor='light' className='text-md cursor-pointer'>
+									Light
+								</Label>
+							</div>
+							<div className='flex items-center space-x-2'>
+								<RadioGroupItem value='Dark' id='dark' />
+								<Label htmlFor='dark' className='text-md cursor-pointer'>
+									Dark
+								</Label>
+							</div>
+						</RadioGroup>
 					</div>
-					<div className='mt-2'>
-						<input
-							type='radio'
-							id='dark'
-							name='theme'
-							value='Dark'
-							onChange={e => setMode(e.target.value)}
-							className='cursor-pointer'
-							checked={theme.mode === 'Dark'}
-						/>
-						<label htmlFor='dark' className='ml-2 text-md cursor-pointer'>
-							Dark
-						</label>
+					<div className='space-y-4'>
+						<h3 className='font-semibold text-xl'>Theme Colors</h3>
+						<div className='flex gap-3'>
+							<TooltipProvider>
+								{themeColors.map((item, index) => (
+									<Tooltip key={index}>
+										<TooltipTrigger asChild>
+											<Button
+												variant="ghost"
+												size="icon"
+												className='h-10 w-10 rounded-full cursor-pointer p-0'
+												style={{ backgroundColor: item.color }}
+												onClick={() => setColor(item.color)}
+											>
+												<BsCheck
+													className={`text-2xl text-white ${
+														item.color === theme.color ? 'block' : 'hidden'
+													}`}
+												/>
+											</Button>
+										</TooltipTrigger>
+										<TooltipContent>
+											<p>{item.name}</p>
+										</TooltipContent>
+									</Tooltip>
+								))}
+							</TooltipProvider>
+						</div>
 					</div>
-				</div>
-				<div className='p-4 border-t-1 border-color ml-4'>
-					<p className='font-semibold text-xl '>Theme Colors</p>
-					<div className='flex gap-3'>
-						{themeColors.map((item, index) => (
-							<Tippy key={index} content={item.name} placement='top'>
-								<div
-									className='relative mt-2 cursor-pointer flex gap-5 items-center'
-									key={item.name}
-								>
-									<button
-										type='button'
-										className='h-10 w-10 rounded-full cursor-pointer'
-										style={{ backgroundColor: item.color }}
-										onClick={() => setColor(item.color)}
-									>
-										<BsCheck
-											className={`ml-2 text-2xl text-white ${
-												item.color === theme.color ? 'block' : 'hidden'
-											}`}
-										/>
-									</button>
-								</div>
-							</Tippy>
-						))}
-					</div>
-				</div>
-			</div>
+				</CardContent>
+			</Card>
 		</div>
 	);
 };

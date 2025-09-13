@@ -3,16 +3,21 @@ import styles, { layout } from '../../style.js';
 import Button from './Button';
 import Lottie from 'lottie-react';
 import animationData from '../../assets/Analysis Digital Marketing.json';
+import { Card, CardContent } from '@/components/ui/card';
 
 const Billing = () => (
 	<section id='product' className={layout.sectionReverse}>
         <div className={layout.sectionImgReverse}>
-			<Lottie
-				animationData={animationData}
-				loop={true}
-				autoplay={true}
-				style={{ width: '100%', height: '100%' }}
-			/>
+			<Card className="relative overflow-hidden">
+				<CardContent className="p-0">
+					<Lottie
+						animationData={animationData}
+						loop={true}
+						autoplay={true}
+						style={{ width: '100%', height: '100%' }}
+					/>
+				</CardContent>
+			</Card>
             {/* subtle glow start */}
             <div className='absolute z-[0] -left-1/3 top-10 w-[40%] h-[40%] rounded-full white__gradient' />
             {/* subtle glow end */}

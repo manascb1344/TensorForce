@@ -6,6 +6,9 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useTheme } from '../../../hooks/useTheme';
 import { useNavigate } from 'react-router-dom';
 import svg from '../../../../assets/avatar-svgrepo-com.svg';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 
 const UserProfile = () => {
 	const navigate = useNavigate();
@@ -21,11 +24,12 @@ const UserProfile = () => {
 		return userProfileData.map((item, index) => (
 			<div
 				key={index}
-				className='flex gap-5 border-b-1 border-color p-4 hover:bg-light-gray cursor-pointer'
+				className='flex gap-5 p-4 hover:bg-light-gray cursor-pointer rounded-lg transition-colors'
 				onClick={() => navigate(item.nav)}
 			>
-				<button
-					type='button'
+				<Button
+					variant="ghost"
+					size="icon"
 					style={{
 						color: item.iconColor,
 						backgroundColor: item.iconBg,
@@ -33,7 +37,7 @@ const UserProfile = () => {
 					className='text-xl rounded-lg p-3 hover:bg-light-gray'
 				>
 					{item.icon}
-				</button>
+				</Button>
 				<div>
 					<p className='font-semibold dark:text-gray-200'>{item.title}</p>
 					<p className='text-gray-500 text-sm dark:text-gray-400'>
@@ -45,59 +49,53 @@ const UserProfile = () => {
 	};
 
 	return (
-		<div className='nav-item absolute right-1 top-16 bg-white dark:bg-[#42464D] p-8 rounded-lg w-96'>
-			<div className='flex justify-between items-center'>
-				<p className='font-semibold text-lg dark:text-gray-200'>User Profile</p>
-				<button
-					type='button'
-					style={{
-						color: 'rgb(153, 171, 180)',
-						borderRadius: '50%',
-						borderColor: 'transparent',
-						padding: '8px',
-					}}
+		<Card className='nav-item absolute right-1 top-16 w-96'>
+			<CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+				<CardTitle className='text-lg font-semibold'>User Profile</CardTitle>
+				<Button
+					variant="ghost"
+					size="icon"
 					onClick={() => handleClick('userProfile')}
-					className='text-2xl p-3 hover:drop-shadow-xl hover:bg-light-gray'
+					className='text-2xl hover:drop-shadow-xl'
 				>
 					<MdOutlineCancel />
-				</button>
-			</div>
-			<div className='flex gap-5 items-center mt-6 border-color border-b-1 pb-6'>
-				<img
-					className='rounded-full h-20 w-20'
-					src={user?.picture || svg}
-					referrerPolicy='no-referrer'
-					alt='user-profile'
-				/>
-				<div style={{ maxWidth: '100%', overflow: 'hidden' }}>
-					<p className='font-semibold text-xl dark:text-gray-200'>
-						{user?.name || 'User'}
-					</p>
-					<p className='text-gray-500 text-sm dark:text-gray-400'>
-						Administrator
-					</p>
-					<p className='text-gray-500 text-sm font-semibold dark:text-gray-400'>
-						{user?.email || 'user@example.com'}
-					</p>
+				</Button>
+			</CardHeader>
+			<CardContent className='space-y-6'>
+				<div className='flex gap-5 items-center'>
+					<img
+						className='rounded-full h-20 w-20'
+						src={user?.picture || svg}
+						referrerPolicy='no-referrer'
+						alt='user-profile'
+					/>
+					<div style={{ maxWidth: '100%', overflow: 'hidden' }}>
+						<p className='font-semibold text-xl dark:text-gray-200'>
+							{user?.name || 'User'}
+						</p>
+						<p className='text-gray-500 text-sm dark:text-gray-400'>
+							Administrator
+						</p>
+						<p className='text-gray-500 text-sm font-semibold dark:text-gray-400'>
+							{user?.email || 'user@example.com'}
+						</p>
+					</div>
 				</div>
-			</div>
-			<div>{renderProfileItems()}</div>
-			<div className='mt-5'>
-				<button
-					type='button'
+				<Separator />
+				<div className='space-y-0'>{renderProfileItems()}</div>
+				<Separator />
+				<Button
 					onClick={handleLogout}
+					className='w-full'
 					style={{
 						backgroundColor: theme.color,
 						color: 'white',
-						borderRadius: '10px',
-						width: 'full',
 					}}
-					className='p-3 w-full hover:drop-shadow-xl'
 				>
 					Logout
-				</button>
-			</div>
-		</div>
+				</Button>
+			</CardContent>
+		</Card>
 	);
 };
 
