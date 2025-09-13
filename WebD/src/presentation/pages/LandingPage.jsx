@@ -1,49 +1,26 @@
 import React from 'react';
-import styles from '../../style.js';
-import {
-	Navbar,
-	Hero,
-	Stats,
-	Business,
-	Billing,
-	CardDeal,
-	Testimonials,
-	Clients,
-	CTA,
-	Footer,
-} from '../components/index.js';
+import { ArrowHeader } from '../components/ArrowHeader.jsx';
+import { ArrowHero } from '../components/ArrowHero.jsx';
+import { ArrowMission } from '../components/ArrowMission.jsx';
+import { ArrowFeatures } from '../components/ArrowFeatures.jsx';
+import { ArrowHealthPlans } from '../components/ArrowHealthPlans.jsx';
+import { ArrowCTA } from '../components/ArrowCTA.jsx';
+import { ArrowFooter } from '../components/ArrowFooter.jsx';
 
 /**
- * Landing page component
- * Main marketing page with all sections
+ * Landing page component - Arrow-inspired design
+ * Clean, modern healthcare payments platform
  */
 const LandingPage = () => {
 	return (
-		<div className='bg-primary w-full overflow-hidden'>
-			<div className={`${styles.paddingX} ${styles.flexCenter}`}>
-				<div className={`${styles.boxWidth}`}>
-					<Navbar />
-				</div>
-			</div>
-
-			<div className={`bg-primary ${styles.flexStart}`}>
-				<div className={`${styles.boxWidth}`}>
-					<Hero />
-				</div>
-			</div>
-
-			<div className={`bg-primary ${styles.paddingX} ${styles.flexCenter}`}>
-				<div className={`${styles.boxWidth}`}>
-					<Stats />
-					<Business />
-					<Billing />
-					<CardDeal />
-					<Testimonials />
-					<Clients />
-					<CTA />
-					<Footer />
-				</div>
-			</div>
+		<div className='min-h-screen bg-white'>
+			<ArrowHeader />
+			<ArrowHero />
+			<ArrowMission />
+			<ArrowFeatures />
+			<ArrowHealthPlans />
+			<ArrowCTA />
+			<ArrowFooter />
 		</div>
 	);
 };
