@@ -129,7 +129,7 @@ safetensors==0.4.1
 scikit-learn==1.5.0
 scipy==1.10.1
 seaborn==0.13.1
-simple-websocket==1.0.0
+simple-websocket==1.1.0
 six==1.16.0
 soupsieve==2.5
 speaklater==1.3
