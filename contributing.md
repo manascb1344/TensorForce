@@ -47,44 +47,46 @@ We welcome suggestions for new features or improvements. Please open an issue on
 
 ## Development Setup
 
-To set up the project locally, follow these steps:
-
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/manascb1344/Inheritance
+   git clone https://github.com/manascb1344/TensorForce
+   cd TensorForce
+   ```
+2. **Environment:**
+   ```bash
+   cp .env.example .env
+   ```
+   Fill in local values; never commit `.env`.
+
+3. **Frontend Setup:**
+   ```bash
+   cd WebD
+   yarn install
+   ```
+4. **Backend Setup:**
+   ```bash
+   cd ../backend
+   yarn install
+   ```
+5. **Machine Learning Setup:**
+   ```bash
+   cd ../ML
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
    ```
 
-2. **Frontend Setup:**
-   - Navigate to the `WebD` directory:
-     ```bash
-     cd Inheritance/WebD
-     ```
-   - Install dependencies:
-     ```bash
-     yarn
-     ```
-
-3. **Backend Setup:**
-   - Navigate to the `backend` directory:
-     ```bash
-     cd ../backend
-     ```
-   - Install dependencies:
-     ```bash
-     yarn
-     ```
-
-4. **Machine Learning Setup:**
-   - Navigate to the `ML` directory:
-     ```bash
-     cd ../ML
-     ```
-   - Install dependencies:
-     ```bash
-     pip install -r requirements.txt
-     ```
+6. **Checks before opening a PR:**
+   ```bash
+   cd WebD && yarn lint && yarn test && yarn build
+   cd ../backend && yarn lint && yarn test
+   cd ../ML && python -m compileall -q . && python -m pytest tests -q
+   ```
 
 ## Style Guides
+
+- **JavaScript/React:** Follow the repository ESLint configuration (`yarn lint`); prefer function components and hooks.
+- **Python:** Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/).
 
 - **JavaScript/React:** Follow the [Airbnb JavaScript Style Guide](https://github.com/airbnb/javascript).
 - **Python:** Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/).

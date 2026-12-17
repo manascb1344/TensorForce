@@ -1,3 +1,5 @@
+> Note: This file records the original project backlog. Active work is tracked in GitHub Issues (https://github.com/manascb1344/TensorForce/issues). Issues 8 (Codebase Cleanup), 9 (CI/CD), 11 (Documentation), 12-13 (Testing) are addressed by the cleanup branch.
+
 ## Issue 1: Enhance Responsiveness of Landing Page
 **Description:**  
 Enhance the responsiveness of the landing page to ensure optimal viewing experiences across a wide range of mobile devices.  
