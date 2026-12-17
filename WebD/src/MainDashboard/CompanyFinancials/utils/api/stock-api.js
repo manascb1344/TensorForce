@@ -1,5 +1,5 @@
 const basePath = "https://finnhub.io/api/v1";
-const token = "cmlujh9r01qqjtfnf2c0cmlujh9r01qqjtfnf2cg"
+const token = import.meta.env.VITE_FINNHUB_API_KEY || "";
 /**
  * Searches best stock matches based on a user's query
  * @param {string} query - The user's query, e.g. 'fb'

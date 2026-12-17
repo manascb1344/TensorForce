@@ -6,7 +6,7 @@ import StockContext from "../context/StockContext";
 import { useContext } from "react";
 
 const Header = ({ stockDetails }) => {
-	const [quantity, setQuantity] = useState(undefined);
+	const [quantity, setQuantity] = useState(0);
 	const { stockSymbol } = useContext(StockContext);
 
 	const handleQuantityChange = (e) => {
@@ -23,6 +23,10 @@ const Header = ({ stockDetails }) => {
 	};
 
 	const executeOrder = async (side) => {
+		if (!Number.isFinite(quantity) || quantity <= 0) {
+			toast.error("Enter a valid quantity first");
+			return;
+		}
 		const options = {
 			method: "POST",
 			headers: {
@@ -46,9 +50,10 @@ const Header = ({ stockDetails }) => {
 				options
 			);
 			const data = await response.json();
-			console.log(data);
 
-			if (data.message) {
+			if (!response.ok) {
+				toast.error(data.message || "Order failed");
+			} else if (data.message) {
 				toast.error(data.message);
 			} else {
 				toast.success(`Order ${side} placed successfully!`);

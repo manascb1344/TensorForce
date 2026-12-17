@@ -1,42 +1,49 @@
-from flask import Flask, request, jsonify
+"""Legacy feature-vector prediction endpoint (requires >= 2 feature rows for scaling)."""
+import os
+import sys
+
 import numpy as np
-from sklearn.preprocessing import StandardScaler
+from flask import Flask, jsonify, request
 from tensorflow.keras.models import load_model
 
-app = Flask(__name__)
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from features import signal_from_probability
 
-# Standard scaler for normalization
-scaler = StandardScaler()
+app = Flask(__name__)
+MODEL_DIR = os.getenv(
+    "MODEL_DIR",
+    os.path.join(os.path.dirname(__file__), "..", "ManasTest", "models"),
+)
 
 
 @app.route("/predict/<symbol>", methods=["POST"])
 def predict(symbol):
     try:
-        # Load the pre-trained model for the specified symbol
-        model_path = f"{symbol}.h5"
+        model_path = os.path.join(MODEL_DIR, f"{symbol}.h5")
         classifier = load_model(model_path)
 
-        # Get data from the request
         data = request.get_json(force=True)
+        features = np.array(data["features"], dtype=float)
+        if features.ndim != 2 or features.shape[0] < 2:
+            return (
+                jsonify(
+                    {"error": "Provide at least two feature rows to fit the scaler"}
+                ),
+                400,
+            )
 
-        # Extract features from the input data
-        features = np.array(data["features"]).reshape(1, -1)
+        from sklearn.preprocessing import StandardScaler
 
-        # Normalize the features
-        features_scaled = scaler.transform(features)
-
-        # Make predictions
-        prediction = classifier.predict(features_scaled)
-
-        # Convert the prediction to -1 or 1
-        prediction = np.where(prediction == 0, -1, 1)
-
-        # Return the prediction as JSON
-        return jsonify({"prediction": int(prediction[0])})
-
+        scaler = StandardScaler().fit(features)
+        features_scaled = scaler.transform(features[-1:])
+        probability = float(
+            np.asarray(classifier.predict(features_scaled)).reshape(-1)[0]
+        )
+        prediction = int(signal_from_probability([probability])[0])
+        return jsonify({"prediction": prediction, "probability": probability})
     except Exception as e:
-        return jsonify({"error": str(e)})
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":
-    app.run(port=5000)
+    app.run(port=int(os.getenv("PREDICT_PORT", "5003")))

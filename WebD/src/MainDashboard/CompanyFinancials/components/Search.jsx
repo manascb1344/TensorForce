@@ -7,15 +7,9 @@ import { FaSearch } from "react-icons/fa";
 import StockContext from "../context/StockContext";
 
 const Search = () => {
-	const {
-		activeMenu,
-		themeSettings,
-		setThemeSettings,
-		currentColor,
-		currentMode,
-	} = useStateContext();
+	const { currentMode } = useStateContext();
 
-	const { stockSymbol, setStockSymbol } = useContext(StockContext);
+	const { setStockSymbol } = useContext(StockContext);
 
 	const [input, setInput] = useState("");
 	const [bestMatches, setBestMatches] = useState([]);
@@ -37,7 +31,7 @@ const Search = () => {
 		setBestMatches([]);
 	};
 
-	const handleKeyPress = (event) => {
+	const handleKeyDown = (event) => {
 		if (event.key === "Enter") {
 			updateBestMatches();
 		}
@@ -52,7 +46,7 @@ const Search = () => {
 	return (
 		<div
 			className={`flex items-center my-4 border-2 rounded-md relative z-50 w-96 ${
-				currentMode
+				currentMode === "Dark"
 					? "bg-gray-900 border-gray-800"
 					: "bg-white border-neutral-200"
 			}`}
@@ -61,11 +55,11 @@ const Search = () => {
 				type="text"
 				value={input}
 				className={`w-full px-4 py-2 focus:outline-none rounded-md ${
-					currentMode ? "bg-gray-900" : null
+					currentMode === "Dark" ? "bg-gray-900" : ""
 				}`}
 				placeholder="Search stock..."
 				onChange={(event) => setInput(event.target.value)}
-				onKeyPress={handleKeyPress}
+				onKeyDown={handleKeyDown}
 			/>
 			{input && (
 				<button onClick={clear} className="m-1">

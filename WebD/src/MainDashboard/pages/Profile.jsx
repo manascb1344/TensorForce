@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
-import CssBaseline from "@mui/material/CssBaseline";
+
 import Grid from "@mui/material/Grid";
 import Card from "@mui/material/Card";
 import Typography from "@mui/material/Typography";
 import Avatar from "@mui/material/Avatar";
 import Badge from "@mui/material/Badge";
 import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
+
 import { useAuth0 } from "@auth0/auth0-react";
 import { coversvg } from "../../assets";
 import Loading from "../../components/Loading";
@@ -14,6 +14,7 @@ import IconButton from "@mui/material/IconButton";
 import CloseIcon from "@mui/icons-material/Close";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { API_BASE_URL } from "../../config";
 
 const styles = {
 	details: {
@@ -44,7 +45,7 @@ const Profile = () => {
 			if (!isLoading && user && user.email) {
 				try {
 					const response = await fetch(
-						`https://tensorforce-backend.onrender.com/api/keys/${user.email}`
+						`${API_BASE_URL}/api/keys/${encodeURIComponent(user.email)}`
 					);
 					const data = await response.json();
 					if (data.success) {
@@ -74,35 +75,28 @@ const Profile = () => {
 	};
 
 	const handleSaveChanges = async () => {
-		// try {
-			const response = await fetch(
-				"https://tensorforce-backend.onrender.com/api/updateKeys",
-				{
-					method: "PUT",
-					headers: {
-						"Content-Type": "application/json",
-					},
-					body: JSON.stringify({
-						email: user.email,
-						apiKey,
-						apiSecretKey: apiSecret,
-					}),
-				}
-			);
-			const data = await response.json();
+		try {
+			const response = await fetch(`${API_BASE_URL}/api/updateKeys`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					email: user.email,
+					apiKey,
+					apiSecretKey: apiSecret,
+				}),
+			});
+			if (!response.ok) {
+				throw new Error("Failed to update keys");
+			}
 			toast.success("Changes saved successfully!");
 			setShowUpdateForm(false);
-		// 	if (data.success) {
-		// 	} else {
-		// 		toast.error("Failed to save changes. Please try again.");
-		// 	}
-		// } catch (error) {
-		// 	console.error("Error updating keys:", error);
-		// 	toast.error("An error occurred while saving changes.");
-		// }
+		} catch (error) {
+			console.error("Error updating keys:", error);
+			toast.error("An error occurred while saving changes.");
+		}
 	};
 
-	if (isLoading) {
+	if (isLoading || !user) {
 		return <Loading />;
 	}
 

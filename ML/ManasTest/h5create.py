@@ -1,118 +1,81 @@
-import pandas as pd
-
-data = pd.read_csv("ind_nifty500list.csv")
-symbol_list = data["Symbol"].tolist()
-symbol_list_ns = [symbol + ".NS" for symbol in symbol_list]
+"""Bulk-train one Dense classifier per Nifty-500 symbol and save to models/."""
 import os
+import sys
 
-models_directory = "models"
-os.makedirs(models_directory, exist_ok=True)
-import yfinance as yf
-import pandas as pd
+import joblib
 import numpy as np
+import pandas as pd
 from sklearn.preprocessing import StandardScaler
-from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense
+from tensorflow.keras.models import Sequential
+import yfinance as yf
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(BASE_DIR))
+from features import FEATURE_COLUMNS, add_features
+
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+CHECKPOINT_FILE = os.path.join(BASE_DIR, "checkpoint.txt")
 
 
-checkpoint_file = "checkpoint.txt"
-
-
-# Function to load the checkpoint file
 def load_checkpoint():
-    if os.path.exists(checkpoint_file):
-        with open(checkpoint_file, "r") as file:
-            processed_symbols = file.read().splitlines()
-        return set(processed_symbols)
+    if os.path.exists(CHECKPOINT_FILE):
+        with open(CHECKPOINT_FILE, "r", encoding="utf-8") as file:
+            return set(file.read().splitlines())
     return set()
 
 
-# Function to save the checkpoint file
 def save_checkpoint(symbol):
-    with open(checkpoint_file, "a") as file:
+    with open(CHECKPOINT_FILE, "a", encoding="utf-8") as file:
         file.write(f"{symbol}\n")
 
 
-# Assuming symbol_list_ns is your list of stock symbols with ".NS" appended
-processed_symbols = load_checkpoint()
+def train_symbol(stock_symbol, models_dir):
+    df = yf.download(stock_symbol)
+    features = add_features(df, price_col="Close").dropna()
+    X = features[FEATURE_COLUMNS]
+    y = np.round(features["returns"] + 0.5).values.reshape(-1, 1)
 
-# Assuming symbol_list_ns is your list of stock symbols with ".NS" appended
-for stock_symbol in symbol_list_ns:
-    if stock_symbol not in processed_symbols:
+    split = int(0.80 * len(X))
+    X_train, X_test = X.iloc[:split], X.iloc[split:]
+    y_train = y[:split]
+
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_test_scaled = scaler.transform(X_test)  # kept for evaluation workflows
+
+    classifier = Sequential()
+    classifier.add(
+        Dense(75, input_shape=(X_train.shape[1],), activation="relu")
+    )
+    classifier.add(Dense(1, activation="sigmoid"))
+    classifier.compile(loss="binary_crossentropy", optimizer="adam")
+    classifier.fit(
+        X_train_scaled, y_train, epochs=15, batch_size=150, verbose=1
+    )
+
+    classifier.save(os.path.join(models_dir, f"{stock_symbol}.h5"))
+    joblib.dump(scaler, os.path.join(models_dir, f"{stock_symbol}.scaler.joblib"))
+    return X_test_scaled
+
+
+def main():
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    data = pd.read_csv(os.path.join(BASE_DIR, "ind_nifty500list.csv"))
+    symbol_list_ns = [f"{symbol}.NS" for symbol in data["Symbol"].tolist()]
+    processed_symbols = load_checkpoint()
+
+    for stock_symbol in symbol_list_ns:
+        if stock_symbol in processed_symbols:
+            continue
         try:
-            # Download the data
-            df = yf.download(stock_symbol)[["Close"]].pct_change(1)
-            df.columns = ["returns"]
-
-            # Feature engineering
-            df["returns t-1"] = df[["returns"]].shift(1)
-            df["mean returns 15"] = df[["returns"]].rolling(15).mean().shift(1)
-            df["mean returns 60"] = df[["returns"]].rolling(60).mean().shift(1)
-            df["volatility returns 15"] = df[["returns"]].rolling(15).std().shift(1)
-            df["volatility returns 60"] = df[["returns"]].rolling(60).std().shift(1)
-
-            # Drop missing values
-            df = df.dropna()
-
-            # Percentage train set
-            split = int(0.80 * len(df))
-
-            # Train set creation
-            X_train = df[
-                [
-                    "returns t-1",
-                    "mean returns 15",
-                    "mean returns 60",
-                    "volatility returns 15",
-                    "volatility returns 60",
-                ]
-            ].iloc[:split]
-
-            y_train_reg = df[["returns"]].iloc[:split]
-            y_train_cla = np.round(df[["returns"]].iloc[:split] + 0.5)
-
-            # Test set creation
-            X_test = df[
-                [
-                    "returns t-1",
-                    "mean returns 15",
-                    "mean returns 60",
-                    "volatility returns 15",
-                    "volatility returns 60",
-                ]
-            ].iloc[split:]
-
-            y_test_reg = df[["returns"]].iloc[split:]
-            y_test_cla = np.round(df[["returns"]].iloc[split:] + 0.5)
-
-            # Normalization
-            sc = StandardScaler()
-            X_train_scaled = sc.fit_transform(X_train)
-            X_test_scaled = sc.transform(X_test)
-
-            # Neural network model
-            nb_hidden_layer = 1
-            classifier = Sequential()
-
-            for _ in range(nb_hidden_layer):
-                classifier.add(
-                    Dense(75, input_shape=(X_train.shape[1],), activation="relu")
-                )
-
-            classifier.add(Dense(1, activation="sigmoid"))
-            classifier.compile(loss="binary_crossentropy", optimizer="adam")
-
-            # Training
-            classifier.fit(
-                X_train_scaled, y_train_cla, epochs=15, batch_size=150, verbose=1
-            )
-
-            # Save the model
-            classifier.save(f"{models_directory}/{stock_symbol}.h5")
-
+            train_symbol(stock_symbol, MODELS_DIR)
             save_checkpoint(stock_symbol)
-
         except Exception as e:
             print(f"Error processing {stock_symbol}: {e}")
 
-print("Models saved successfully.")
+    print("Models saved successfully.")
+
+
+if __name__ == "__main__":
+    main()

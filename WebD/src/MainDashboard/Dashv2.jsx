@@ -1,46 +1,28 @@
 import React, { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
-import "./material.css";
-import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
-import {
-	Navbar,
-	Footer,
-	Sidebar,
-	ThemeSettings,
-} from "./components";
+import { useAuth0 } from "@auth0/auth0-react";
+import { Navbar, Sidebar, ThemeSettings } from "./components";
 import {
 	Dashboard,
 	Orders,
-	// Calendar,
 	News,
-	// Stacked,
-	// Pyramid,
 	Contribute,
-	// Area,
-	// Bar,
-	// ColorPicker,
-	// Editor,
+	SentimentPage,
+	Positions,
+	Profile,
+	Heatmap,
+	Shop,
 } from "./pages";
 import axios from "axios";
-import Profile from "./pages/Profile";
 import { useStateContext } from "./contexts/ContextProvider";
+import { API_BASE_URL } from "../config";
 import "./App.css";
 import CompanyFinancials from "./CompanyFinancials/CompanyFinancials";
-import Positions from "./pages/Positions";
-import Heatmap from "./pages/Heatmap";
-import Shop from "./pages/Shop";
-import SentimentPage from "./pages/SentimentPage";
 
 const Dashv2 = () => {
-	const {
-		activeMenu,
-		themeSettings,
-		setThemeSettings,
-		currentColor,
-		currentMode,
-	} = useStateContext();
+	const { activeMenu, themeSettings, currentMode } = useStateContext();
 
-	const { user, isAuthenticated, isLoading } = useAuth0();
+	const { user, isAuthenticated } = useAuth0();
 
 	useEffect(() => {
 		const sendUserData = async () => {
@@ -52,14 +34,11 @@ const Dashv2 = () => {
 
 				try {
 					const response = await axios.post(
-						"https://tensorforce-backend.onrender.com/api/authenticate",
+						`${API_BASE_URL}/api/authenticate`,
 						userData
 					);
 
-					if (response.status === 200) {
-						const responseData = response.data;
-						// console.log("Response data:", responseData);
-					} else {
+					if (response.status !== 200) {
 						console.error("Error sending user data");
 					}
 				} catch (error) {
@@ -75,13 +54,6 @@ const Dashv2 = () => {
 	}, [isAuthenticated, user]);
 
 	return (
-		<Auth0Provider
-			domain="dev-ovhg6woj2jzt3u4i.au.auth0.com"
-			clientId="pEXH5RDJNSLcLz8VAH3Ac5kpI4b6gq8w"
-			authorizationParams={{
-				redirect_uri: window.location.origin,
-			}}
-		>
 			<div className={currentMode === "Dark" ? "dark" : ""}>
 				<div className="flex relative dark:bg-main-dark-bg">
 					{activeMenu ? (
@@ -129,7 +101,6 @@ const Dashv2 = () => {
 					</div>
 				</div>
 			</div>
-		</Auth0Provider>
 	);
 };
 

@@ -4,6 +4,8 @@ import { FaSearch } from "react-icons/fa";
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-quartz.css";
 
+const FMP_API_KEY = import.meta.env.VITE_FMP_API_KEY || "";
+
 const SentimentPage = () => {
 	const [rowData, setRowData] = useState([]);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -30,7 +32,7 @@ const SentimentPage = () => {
 		try {
 			const promises = stockSymbols.map(async (symbol) => {
 				const response = await fetch(
-					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=dCeN43gf03SvvRm1E20QYfZMABCTJULc`
+					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=${FMP_API_KEY}`
 				);
 				const data = await response.json();
 				return { symbol: symbol, sentimentData: data[0] };
@@ -95,7 +97,7 @@ const SentimentPage = () => {
 	const handleSearch = async () => {
 		try {
 			const response = await fetch(
-				`https://financialmodelingprep.com/api/v3/search?query=${searchQuery}&limit=1&exchange=NYSE&apikey=dCeN43gf03SvvRm1E20QYfZMABCTJULc`
+				`https://financialmodelingprep.com/api/v3/search?query=${searchQuery}&limit=1&exchange=NYSE&apikey=${FMP_API_KEY}`
 			);
 			const data = await response.json();
 
@@ -118,7 +120,7 @@ const SentimentPage = () => {
 			);
 			const promises = newSymbols.map(async (symbol) => {
 				const response = await fetch(
-					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=dCeN43gf03SvvRm1E20QYfZMABCTJULc`
+					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=${FMP_API_KEY}`
 				);
 				const data = await response.json();
 				return { symbol: symbol, sentimentData: data[0] };

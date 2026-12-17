@@ -41,42 +41,50 @@ const HeatMap = () => {
 		fetchAlpacaData();
 	}, []);
 
-	const heatmapData = data.timestamp.map((ts, i) => {
-		const date = new Date(ts * 1000);
-		return {
-			date: date.toISOString().split("T")[0],
-			count: data.profit_loss[i] === null ? 0 : data.profit_loss[i],
-		};
-	});
-
-	console.log("heatmapData:", heatmapData);
+	const heatmapData = data.timestamp
+		.map((ts, i) => {
+			const date = new Date(ts * 1000);
+			if (Number.isNaN(date.getTime())) {
+				return null;
+			}
+			return {
+				date: date.toISOString().split("T")[0],
+				count: data.profit_loss[i] == null ? 0 : data.profit_loss[i],
+			};
+		})
+		.filter(Boolean);
+	const hasData = heatmapData.length > 0;
 
 	return (
 		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg rounded-3xl">
 			<Header title="Your HeatMap" />
 			<div className="heatmap">
-				<CalendarHeatmap
-					startDate={new Date(data.timestamp[0] * 1000)}
-					endDate={
-						new Date(
-							data.timestamp[data.timestamp.length - 1] * 1000
-						)
-					}
-					values={heatmapData}
-					classForValue={(value) => {
-						if (!value) {
-							return "color-empty";
-						}
-						var scaledCount = 0;
-						if (value.count < 0) {
-							scaledCount = Math.abs(value.count) / 10 + 6;
-							return `color-gitlab-${Math.floor(scaledCount)}`;
-						} else {
-							scaledCount = value.count / 10 + 1;
-							return `color-github-${Math.floor(scaledCount)}`;
-						}
-					}}
-				/>
+				{hasData ? (
+					<CalendarHeatmap
+						startDate={new Date(data.timestamp[0] * 1000)}
+						endDate={new Date(data.timestamp[data.timestamp.length - 1] * 1000)}
+						values={heatmapData}
+						classForValue={(value) => {
+							if (!value) {
+								return "color-empty";
+							}
+							if (value.count < 0) {
+								const scaledCount = Math.min(
+									10,
+									Math.max(6, Math.floor(Math.abs(value.count) / 10 + 6))
+								);
+								return `color-gitlab-${scaledCount}`;
+							}
+							const scaledCount = Math.min(
+								5,
+								Math.max(1, Math.floor(value.count / 10 + 1))
+							);
+							return `color-github-${scaledCount}`;
+						}}
+					/>
+				) : (
+					<p className="text-gray-300">No portfolio history available yet.</p>
+				)}
 			</div>
 		</div>
 	);

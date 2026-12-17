@@ -1,65 +1,40 @@
-from flask import Flask, request, jsonify
+"""Signal API using the shared feature pipeline and a saved symbol model."""
+import os
+import sys
+
 import numpy as np
 import pandas as pd
+from flask import Flask, jsonify
 import yfinance as yf
 from tensorflow.keras.models import load_model
 
-app = Flask(__name__)
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from features import FEATURE_COLUMNS, add_features, load_scaler, scale_history, signal_from_probability
 
-# Load the pre-trained model
-# model_path = "path_to_your_trained_model"  # Replace with the actual path
-# model = load_model(model_path)
+app = Flask(__name__)
+MODEL_DIR = os.getenv(
+    "MODEL_DIR",
+    os.path.join(os.path.dirname(__file__), "..", "ManasTest", "models"),
+)
 
 
 def generate_signals(stock_symbol):
-    # Download historical data
-    df = yf.download(stock_symbol)[["Adj Close"]].pct_change(1)
-    df.columns = ["returns"]
+    df = yf.download(stock_symbol)
+    features = add_features(df, price_col="Close").dropna()
+    scaler = load_scaler(os.path.join(MODEL_DIR, f"{stock_symbol}.scaler.joblib"))
+    X_scaled, _ = scale_history(features, scaler)
 
-    # Features engeeniring
-    df["returns t-1"] = df[["returns"]].shift(1)
-
-    # Mean of returns
-    df["mean returns 15"] = df[["returns"]].rolling(15).mean().shift(1)
-    df["mean returns 60"] = df[["returns"]].rolling(60).mean().shift(1)
-
-    # Volatility of returns
-    df["volatility returns 15"] = df[["returns"]].rolling(15).std().shift(1)
-    df["volatility returns 60"] = df[["returns"]].rolling(60).std().shift(1)
-
-    # Drop missing values
-    df = df.dropna()
-
-    # Normalize features (similar to your code)
-    sc = StandardScaler()
-    X = df[
-        [
-            "returns t-1",
-            "mean returns 15",
-            "mean returns 60",
-            "volatility returns 15",
-            "volatility returns 60",
-        ]
-    ].values
-    X_scaled = sc.fit_transform(X)
-
-    # Make predictions
+    model = load_model(os.path.join(MODEL_DIR, f"{stock_symbol}.h5"))
     predictions = model.predict(X_scaled)
-    signals = np.where(predictions == 0, -1, 1)
+    signals = signal_from_probability(predictions)
 
-    # Create a DataFrame with signals
-    signals_df = pd.DataFrame({"Date": df.index, "Signal": signals})
+    signals_df = pd.DataFrame({"Date": features.index, "Signal": signals})
     signals_df.set_index("Date", inplace=True)
-
     return signals_df
 
 
 @app.route("/get_signals/<stock_symbol>", methods=["GET"])
-def get_signals():
-    stock_symbol = request.args.get("stock_symbol")
-    if not stock_symbol:
-        return jsonify({"error": "Stock symbol parameter is missing"}), 400
-
+def get_signals(stock_symbol):
     try:
         signals_df = generate_signals(stock_symbol)
         signals_json = signals_df.to_dict(orient="index")
@@ -69,4 +44,4 @@ def get_signals():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(port=int(os.getenv("PREDICT_PORT", "5004")))

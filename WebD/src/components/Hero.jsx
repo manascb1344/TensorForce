@@ -1,6 +1,5 @@
 import React from "react";
 import styles from "../style";
-import { discount } from "../assets";
 import GetStarted from "./GetStarted";
 import Button from "./Button";
 import Lottie from "react-lottie";

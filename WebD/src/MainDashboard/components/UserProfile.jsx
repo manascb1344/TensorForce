@@ -8,17 +8,12 @@ import svg from "../../assets/avatar-svgrepo-com.svg";
 
 const UserProfile = () => {
 	const navigate = useNavigate();
-	const {
-		isClicked,
-		currentColor,
-		setIsClicked,
-		initialState,
-		handleClick,
-	} = useStateContext();
-	const { logout, user } = useAuth0();
+	const { currentColor, handleClick } = useStateContext();
+	const { logout, user: authUser } = useAuth0();
+	const user = authUser || {};
 
 	const handleLogout = () => {
-		logout({ returnTo: window.location.origin });
+		logout({ logoutParams: { returnTo: window.location.origin } });
 	};
 
 	const renderProfileItems = () => {

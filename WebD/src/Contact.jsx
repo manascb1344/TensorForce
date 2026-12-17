@@ -6,6 +6,10 @@ import styles from "./style";
 import emailjs from "@emailjs/browser";
 import { Navbar, Button, Footer } from "./components";
 
+const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+
 const Result = () => {
 	return <p>Your message has been successfully sent.</p>;
 };
@@ -21,17 +25,16 @@ const Contact = () => {
 	const sendEmail = async (e) => {
 		e.preventDefault();
 
-		const formData = new FormData(form.current);
-		const name = formData.get("user_name");
-		const email = formData.get("user_email");
-		const message = formData.get("message");
-
 		try {
+			if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) {
+				toast.error("Email service is not configured");
+				return;
+			}
 			await emailjs.sendForm(
-				"service_2ple5xi",
-				"template_v7tyw6i",
+				EMAILJS_SERVICE_ID,
+				EMAILJS_TEMPLATE_ID,
 				form.current,
-				"RRDZn2aOJpp7EsaMm"
+				EMAILJS_PUBLIC_KEY
 			);
 			showResult(true);
 			showToast();

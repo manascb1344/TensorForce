@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 from statsmodels.tsa.arima_model import ARIMA
@@ -12,7 +13,10 @@ import yfinance as yf
 import mysql.connector
 
 con = mysql.connector.connect(
-    host="localhost", user="root", password="harish12345678", database="stocks"
+    host=os.getenv("MYSQL_HOST", "localhost"),
+    user=os.getenv("MYSQL_USER", "root"),
+    password=os.getenv("MYSQL_PASSWORD", ""),
+    database=os.getenv("MYSQL_DATABASE", "stocks"),
 )
 cur = con.cursor()
 meta = yf.Ticker("META")

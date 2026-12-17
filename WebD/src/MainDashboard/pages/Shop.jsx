@@ -2,24 +2,25 @@ import React, { useState, useEffect } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ToastContainer, toast } from "react-toastify";
 import { Header } from "../components";
+import { API_BASE_URL } from "../../config";
 
 const Shop = () => {
-	const { isAuthenticated, user, isLoading } = useAuth0();
+	const { user, isLoading } = useAuth0();
 	const [modelDetails, setModelDetails] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
 
-	const handlePlaceOrder = async (model_id, email) => {
+	const handlePlaceOrder = async (model_id) => {
 		// Fetch the API Key and Secret Key from the backend
 		const response = await fetch(
-			`https://tensorforce-backend.onrender.com/api/keys/${user.email}`
+			`${API_BASE_URL}/api/keys/${encodeURIComponent(user.email)}`
 		);
 		const data = await response.json();
 		const { apiKey, apiSecretKey } = data;
 
 		// Check if the user has already bought this model
 		const buyersResponse = await fetch(
-			`https://tensorforce-backend.onrender.com/api/models/buyers/${model_id}`
+			`${API_BASE_URL}/api/models/buyers/${model_id}`
 		);
 		const buyersData = await buyersResponse.json();
 
@@ -35,7 +36,7 @@ const Shop = () => {
 
 		// Send the model_id, API Key, and Secret Key back to the backend
 		const orderResponse = await fetch(
-			`https://tensorforce-backend.onrender.com/api/models/buyers/add/${model_id}`,
+			`${API_BASE_URL}/api/models/buyers/add/${model_id}`,
 			{
 				method: "POST",
 				headers: {
@@ -57,7 +58,7 @@ const Shop = () => {
 		const fetchModelDetails = async () => {
 			try {
 				const response = await fetch(
-					"https://tensorforce-backend.onrender.com/api/fetchModelDetails"
+					`${API_BASE_URL}/api/fetchModelDetails`
 				);
 				const data = await response.json();
 
@@ -68,7 +69,7 @@ const Shop = () => {
 				}
 
 				setLoading(false);
-			} catch (error) {
+			} catch {
 				setError("Internal server error");
 				setLoading(false);
 			}
@@ -77,7 +78,7 @@ const Shop = () => {
 		fetchModelDetails();
 	}, []);
 
-	if (isLoading) {
+	if (isLoading || !user) {
 		return <div>Loading</div>;
 	}
 
@@ -97,13 +98,25 @@ const Shop = () => {
 							<div className="flex justify-between items-center mb-4">
 								<span className="text-lg font-semibold">${model.price}</span>
 								<div>
-									<span className="mr-2">Accuracy: {model.performance_metrics.find(m => m.metric_name === 'accuracy').value}%</span>
-									<span>Precision: {model.performance_metrics.find(m => m.metric_name === 'precision').value}%</span>
+									<span className="mr-2">
+										Accuracy:{" "}
+										{(model.performance_metrics || []).find(
+											(m) => m.metric_name === "accuracy"
+										)?.value ?? "N/A"}
+										%
+									</span>
+									<span>
+										Precision:{" "}
+										{(model.performance_metrics || []).find(
+											(m) => m.metric_name === "precision"
+										)?.value ?? "N/A"}
+										%
+									</span>
 								</div>
 							</div>
 							<button
 								className="w-full bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-								onClick={() => handlePlaceOrder(model.model_id, user.email)}
+								onClick={() => handlePlaceOrder(model.model_id)}
 							>
 								Place Order
 							</button>

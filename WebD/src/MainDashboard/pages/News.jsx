@@ -6,6 +6,7 @@ import React, {
 } from "react";
 import { Header } from "../components";
 import HashLoader from "react-spinners/HashLoader";
+import { API_BASE_URL } from "../../config";
 
 const Loader = () => (
 	<div className="flex flex-col items-center justify-center h-full">
@@ -54,7 +55,7 @@ const NewsItem = memo(({ item }) => {
 					<p>Updated: {new Date(updated_at).toLocaleString()}</p>
 				</div>
 				<p className="text-sm text-gray-400 mb-4">
-					Symbols: {symbols.join(", ")}
+					Symbols: {(symbols || []).join(", ")}
 				</p>
 				<a
 					href={url}
@@ -76,7 +77,7 @@ const News = () => {
 
 	const fetchData = useCallback(async () => {
 		try {
-			const response = await fetch("https://tensorforce-backend.onrender.com/news");
+			const response = await fetch(`${API_BASE_URL}/news`);
 			if (!response.ok) {
 				throw new Error("Failed to fetch data");
 			}
