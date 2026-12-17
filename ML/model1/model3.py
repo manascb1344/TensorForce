@@ -48,8 +48,8 @@ if "Text" in df.columns:
     def cleanTxt(text):
         text = re.sub("@[A-Za-z0–9]+", "", text)
         text = re.sub("#", "", text)
-        text = re.sub("RT[\s]+", "", text)
-        text = re.sub("https?:\/\/\S+", "", text)
+        text = re.sub(r"RT\s+", "", text)
+        text = re.sub(r"https?://\S+", "", text)
         return text
 
     if "Text" in df.columns:

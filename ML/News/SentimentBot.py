@@ -1,17 +1,17 @@
+"""FinBERT-backed Lumibot strategy that trades per buyer configuration."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from lumibot.brokers import Alpaca
-from lumibot.backtesting import YahooDataBacktesting
-from lumibot.strategies.strategy import Strategy
-from datetime import datetime
-from alpaca_trade_api import REST
-from timedelta import Timedelta
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
-from typing import Tuple
-import torch
+
 import pymongo
-from app import estimate_sentiment
-from dotenv import load_dotenv
+import torch
+from alpaca_trade_api import REST
+from dotenv import find_dotenv, load_dotenv
+from lumibot.brokers import Alpaca
+from lumibot.strategies.strategy import Strategy
+from timedelta import Timedelta
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+load_dotenv(find_dotenv())
 
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
 
@@ -22,12 +22,22 @@ model = AutoModelForSequenceClassification.from_pretrained("ProsusAI/finbert").t
 labels = ["positive", "negative", "neutral"]
 
 BASE_URL = "https://paper-api.alpaca.markets"
+API_KEY = os.getenv("ALPACA_API_KEY")
+API_SECRET = os.getenv("ALPACA_API_SECRET")
 
-load_dotenv() #to load the .env file
 
-
-API_KEY = os.getenv('ALPACA_API_KEY')
-API_SECRET = os.getenv('ALPACA_API_SECRET')
+def estimate_sentiment(news):
+    """Return (probability, label) for a list of headlines."""
+    if not news:
+        return 0.0, "neutral"
+    inputs = tokenizer(
+        news, return_tensors="pt", padding=True, truncation=True
+    ).to(device)
+    with torch.no_grad():
+        logits = model(**inputs).logits
+    probs = torch.softmax(logits, dim=-1).mean(dim=0)
+    index = int(torch.argmax(probs))
+    return float(probs[index]), labels[index]
 
 
 class MLTrader(Strategy):
@@ -42,7 +52,11 @@ class MLTrader(Strategy):
         self.sleeptime = "24H"
         self.last_trade = None
         self.cash_at_risk = cash_at_risk
-        self.api = REST(base_url=BASE_URL, key_id=api_key, secret_key=api_secret)
+        self.api = REST(
+            base_url=BASE_URL,
+            key_id=api_key or API_KEY,
+            secret_key=api_secret or API_SECRET,
+        )
 
     def position_sizing(self):
         cash = self.get_cash()
@@ -58,8 +72,8 @@ class MLTrader(Strategy):
     def get_sentiment(self):
         today, three_days_prior = self.get_dates()
         news = self.api.get_news(symbol=self.symbol, start=three_days_prior, end=today)
-        news = [ev.__dict__["_raw"]["headline"] for ev in news]
-        probability, sentiment = estimate_sentiment(news)
+        headlines = [ev.__dict__["_raw"]["headline"] for ev in news]
+        probability, sentiment = estimate_sentiment(headlines)
         return probability, sentiment
 
     def on_trading_iteration(self):
@@ -95,26 +109,31 @@ class MLTrader(Strategy):
                 self.last_trade = "sell"
 
 
-client = pymongo.MongoClient(
-    os.getenv("MONGODB_URI", "")
-)
-db = client["models"]
-collection = db["modeldetails"]
-
-
 def run_strategy(api_key, api_secret):
-    # print(api_key,api_secret)
     broker = Alpaca({"API_KEY": api_key, "API_SECRET": api_secret, "PAPER": True})
     strategy = MLTrader(
-        name="mlstrat", broker=broker, parameters={"symbol": "SPY", "cash_at_risk": 0.5}
+        name="mlstrat",
+        broker=broker,
+        parameters={
+            "symbol": "SPY",
+            "cash_at_risk": 0.5,
+            "api_key": api_key,
+            "api_secret": api_secret,
+        },
     )
     strategy.run()
 
 
-client_keys = collection.find_one({"model_id": 1})["buyers"]
-# print(client_keys)
-
-with ThreadPoolExecutor() as executor:
-    executor.map(
-        lambda keys: run_strategy(keys["apiKey"], keys["apiSecretKey"]), client_keys
-    )
+if __name__ == "__main__":
+    mongo_uri = os.getenv("MONGODB_URI")
+    if not mongo_uri:
+        raise SystemExit("MONGODB_URI is required to load buyer strategies")
+    client = pymongo.MongoClient(mongo_uri)
+    client_keys = client["models"]["modeldetails"].find_one({"model_id": 1})["buyers"]
+    with ThreadPoolExecutor() as executor:
+        list(
+            executor.map(
+                lambda keys: run_strategy(keys["apiKey"], keys["apiSecretKey"]),
+                client_keys,
+            )
+        )
