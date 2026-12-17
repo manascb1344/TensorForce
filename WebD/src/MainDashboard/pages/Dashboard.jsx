@@ -14,7 +14,7 @@ const Dashboard = () => {
 	const { currentColor } = useStateContext();
 
 	const [apiData, setApiData] = useState(null);
-	const [averageSentiment, setAverageSentiment] = useState(0);
+	const [averageSentiment, setAverageSentiment] = useState(0.76);
 	const [marketStatus, setMarketStatus] = useState(null);
 
 	useEffect(() => {
@@ -188,12 +188,24 @@ const Dashboard = () => {
 							</button>
 							<p className="mt-3">
 								<span
-									className={`text-lg font-semibold text-${item.pcColor}`}
+									className={`text-lg font-semibold ${
+										item.pcColor === "green-600"
+											? "text-green-600"
+											: item.pcColor === "red-600"
+											? "text-red-600"
+											: "text-gray-200"
+									}`}
 								>
 									{item.amount}
 								</span>
 								<span
-									className={`text-sm text-${item.pcColor} ml-2`}
+									className={`text-sm ml-2 ${
+										item.pcColor === "green-600"
+											? "text-green-600"
+											: item.pcColor === "red-600"
+											? "text-red-600"
+											: "text-gray-200"
+									}`}
 								>
 									{item.percentage}
 								</span>
@@ -222,7 +234,7 @@ const Dashboard = () => {
 
 			<div className="flex gap-10 m-4 flex-wrap justify-center">
 				<RecentTrnx />
-				<MarketSentiment averageSentiment={0.76} />
+				<MarketSentiment averageSentiment={averageSentiment} />
 			</div>
 		</div>
 	);

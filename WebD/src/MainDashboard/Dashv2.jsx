@@ -20,15 +20,9 @@ import "./App.css";
 import CompanyFinancials from "./CompanyFinancials/CompanyFinancials";
 
 const Dashv2 = () => {
-	const {
-		activeMenu,
-		themeSettings,
-		setThemeSettings,
-		currentColor,
-		currentMode,
-	} = useStateContext();
+	const { activeMenu, themeSettings, currentMode } = useStateContext();
 
-	const { user, isAuthenticated, isLoading } = useAuth0();
+	const { user, isAuthenticated } = useAuth0();
 
 	useEffect(() => {
 		const sendUserData = async () => {

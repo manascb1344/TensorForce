@@ -18,7 +18,7 @@ const Navbar = () => {
 	const navigate = useNavigate();
 
 	const handleDashboardClick = () => {
-		navigate("./dashboardv2");
+		navigate("/dashboardv2");
 	};
 
 	const handleLogin = () => {
@@ -26,7 +26,7 @@ const Navbar = () => {
 	};
 
 	const handleLogout = () => {
-		logout({ returnTo: window.location.origin });
+		logout({ logoutParams: { returnTo: window.location.origin } });
 	};
 
 	const renderProfileButton = () => {

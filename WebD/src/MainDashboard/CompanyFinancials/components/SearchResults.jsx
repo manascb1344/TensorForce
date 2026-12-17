@@ -11,7 +11,7 @@ const SearchResults = ({ results }) => {
 				return (
 					<li
 						key={item.symbol}
-						className={`cursor-pointer p-4 m-2 flex items-center justify-between rounded-md  "hover:bg-indigo-200 transition duration-300`}
+						className="cursor-pointer p-4 m-2 flex items-center justify-between rounded-md hover:bg-indigo-200 transition duration-300"
 						onClick={() => setStockSymbol(item.symbol)}
 					>
 						<span>{item.symbol}</span>

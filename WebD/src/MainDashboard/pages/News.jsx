@@ -55,7 +55,7 @@ const NewsItem = memo(({ item }) => {
 					<p>Updated: {new Date(updated_at).toLocaleString()}</p>
 				</div>
 				<p className="text-sm text-gray-400 mb-4">
-					Symbols: {symbols.join(", ")}
+					Symbols: {(symbols || []).join(", ")}
 				</p>
 				<a
 					href={url}

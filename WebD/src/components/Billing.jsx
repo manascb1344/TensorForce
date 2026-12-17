@@ -1,4 +1,3 @@
-import { apple, google } from "../assets";
 import styles, { layout } from "../style";
 import Button from "./Button";
 import Lottie from "react-lottie";

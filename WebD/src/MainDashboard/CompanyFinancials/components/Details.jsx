@@ -1,8 +1,9 @@
-import React, { useContext } from "react";
+import React from "react";
 import Card from "./Card";
 import { useStateContext } from "../../contexts/ContextProvider";
+
 const Details = ({ details }) => {
-	const { activeMenu, themeSettings, setThemeSettings, currentColor, currentMode } = useStateContext();
+	const { currentMode } = useStateContext();
 
 	const detailsList = {
 		name: "Name",
@@ -20,13 +21,19 @@ const Details = ({ details }) => {
 
 	return (
 		<Card>
-			<ul className={`w-full h-full flex flex-col justify-between divide-y-1 ${currentMode ? "divide-gray-800" : null}`}>
+			<ul
+				className={`w-full h-full flex flex-col justify-between divide-y-1 ${
+					currentMode === "Dark" ? "divide-gray-800" : ""
+				}`}
+			>
 				{Object.keys(detailsList).map((item) => {
 					return (
 						<li key={item} className="flex-1 flex justify-between items-center">
 							<span>{detailsList[item]}</span>
 							<span className="font-bold">
-								{item === "marketCapitalization" ? `${convertMillionToBillion(details[item])}B` : details[item]}
+								{item === "marketCapitalization"
+									? `${convertMillionToBillion(details[item])}B`
+									: details[item]}
 							</span>
 						</li>
 					);

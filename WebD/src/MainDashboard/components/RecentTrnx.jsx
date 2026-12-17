@@ -51,7 +51,8 @@ const RecentTrnx = () => {
 				<p className="text-xl font-semibold">Recent Transactions</p>
 				<button
 					type="button"
-					className={`text-sm ${currentColor} hover:underline`}
+					style={{ color: currentColor }}
+					className="text-sm hover:underline"
 					onClick={handleAllOrdersClick}
 				>
 					All Orders
@@ -62,7 +63,7 @@ const RecentTrnx = () => {
 			) : recentTransactions.length > 0 ? (
 				<div className="mt-10 w-72 md:w-400">
 					{recentTransactions.map(
-						({ id, symbol, side, qty, pcColor, price }) => (
+						({ id, symbol, side, qty, price }) => (
 							<div key={id} className="flex justify-between mt-4">
 								<div className="flex gap-4">
 									<button
@@ -80,7 +81,13 @@ const RecentTrnx = () => {
 										</p>
 									</div>
 								</div>
-								<p className={`text-${pcColor}`}>{price}</p>
+								<p
+									className={
+										side === "buy" ? "text-green-600" : "text-red-600"
+									}
+								>
+									{price ? `$${price}` : ""}
+								</p>
 							</div>
 						)
 					)}

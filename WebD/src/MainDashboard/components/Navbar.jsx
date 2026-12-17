@@ -43,7 +43,8 @@ const Navbar = () => {
 		currentColor,
 	} = useStateContext();
 
-	const { user, isLoading } = useAuth0();
+	const { user: authUser, isLoading } = useAuth0();
+	const user = authUser || {};
 
 	const handleResize = useCallback(() => {
 		setScreenSize(window.innerWidth);

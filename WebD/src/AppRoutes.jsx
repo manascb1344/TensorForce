@@ -1,34 +1,21 @@
-import React, { useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
+import React from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
 import App from "./App";
 import ErrorPage from "./ErrorPage";
 import Login from "./Login/Login";
 import Contact from "./Contact";
 import Dashv2 from "./MainDashboard/Dashv2";
-import { Navigate } from "react-router-dom";
 import { useAuth0 } from "@auth0/auth0-react";
 import Loading from "./components/Loading";
 
-const ProtectedRoute = ({ element }) => {
-	const { user } = useAuth0();
+export const ProtectedRoute = ({ element }) => {
+	const { user, isAuthenticated } = useAuth0();
 
-	return user ? element : <Navigate to="/login" />;
+	return isAuthenticated || user ? element : <Navigate to="/login" />;
 };
 
 const AppRoutes = () => {
 	const { isLoading } = useAuth0();
-
-	useEffect(() => {
-		const checkLoadingStatus = () => {
-			if (isLoading) {
-				setTimeout(checkLoadingStatus, 10);
-			}
-		};
-
-		if (isLoading) {
-			checkLoadingStatus();
-		}
-	}, [isLoading]);
 
 	return !isLoading ? (
 		<Routes>
@@ -37,7 +24,7 @@ const AppRoutes = () => {
 			<Route path="/contact" element={<Contact />} />
 			<Route
 				path="/dashboardv2/*"
-				element={<Dashv2 />}  
+				element={<ProtectedRoute element={<Dashv2 />} />}
 			/>
 			<Route path="*" element={<ErrorPage />} />
 		</Routes>
