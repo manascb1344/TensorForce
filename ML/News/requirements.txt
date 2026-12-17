@@ -123,7 +123,7 @@ pytz==2023.3.post1
 PyYAML==6.0.1
 Quandl==3.7.0
 QuantStats==0.0.62
-regex==2023.12.25
+regex==2026.12.10
 requests==2.32.2
 safetensors==0.4.1
 scikit-learn==1.5.0
