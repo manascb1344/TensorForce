@@ -1517,23 +1517,36 @@ acorn@^8.15.0:
   resolved "https://registry.yarnpkg.com/acorn/-/acorn-8.19.2.tgz#1430fc0ea61aee5d6efad95312ea49670515cd9c"
   integrity sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==
 
-ag-grid-community@31.1.1:
-  version "31.1.1"
-  resolved "https://registry.yarnpkg.com/ag-grid-community/-/ag-grid-community-31.1.1.tgz#212fc3e358d4be1865bc4618f6d0d865faaed385"
-  integrity sha512-tiQZ7VQ07yJScTMIQpaYoUMPgiyXMwYDcwTxe4riRrcYGTg0e258XEihoPUZFejR60P1fYWMxdJaR2JUnyhGrg==
+ag-charts-types@15.0.0:
+  version "15.0.0"
+  resolved "https://registry.yarnpkg.com/ag-charts-types/-/ag-charts-types-15.0.0.tgz#87781329ac8c9ba8f8f9ce6ee3370d1def9ae074"
+  integrity sha512-L4f3T+Lh4ae8fTMN6eHkwxd4UYb4M1STNSZuBXpbMBJc0qVLTx23nUlvjbJ7aoFtkLoHlV0WnEgizfLJP4m/PQ==
+
+ag-grid-community@37.0.0:
+  version "37.0.0"
+  resolved "https://registry.yarnpkg.com/ag-grid-community/-/ag-grid-community-37.0.0.tgz#31660652255b0811c3a4b81dd8fd29394297480b"
+  integrity sha512-SE0FIZf7ThOEpxWdPjvf4extYWeMpCL9h/4r+m8On83SAzAeOo6Qss3AUNAYwQ+d4H1bsC5RNEaGwlTsm00KHg==
+  dependencies:
+    ag-charts-types "15.0.0"
+    ag-stack "37.0.0"
 
 ag-grid-community@^31.1.1:
   version "31.3.4"
   resolved "https://registry.yarnpkg.com/ag-grid-community/-/ag-grid-community-31.3.4.tgz#d9397672d6941aebc633a37b2b32e3637aa05642"
   integrity sha512-jOxQO86C6eLnk1GdP24HB6aqaouFzMWizgfUwNY5MnetiWzz9ZaAmOGSnW/XBvdjXvC5Fpk3gSbvVKKQ7h9kBw==
 
-ag-grid-react@^31.1.1:
-  version "31.1.1"
-  resolved "https://registry.yarnpkg.com/ag-grid-react/-/ag-grid-react-31.1.1.tgz#196c078a89bf977e81d64e3948fa31e23dca46b2"
-  integrity sha512-aaDMSP8MGhoXL5M9c4UmhBClRlc3mEMMC0E0/1mhXU6bdiz0QxXT/xQtDe3DFC62VrtXVda9x20Lpj6p6Bfy8g==
+ag-grid-react@^37.0.0:
+  version "37.0.0"
+  resolved "https://registry.yarnpkg.com/ag-grid-react/-/ag-grid-react-37.0.0.tgz#7f0b4c5e6415311a261da80d4ca54870ab527017"
+  integrity sha512-Jn3+FhNpXLorPfC25dJ3iJ4Chbh8glJqXC0A1KV7SXIs1Gh6DC8j3qYdIvkmTsWx53ShDunzWRhAyprbYmXSHw==
   dependencies:
-    ag-grid-community "31.1.1"
+    ag-grid-community "37.0.0"
     prop-types "^15.8.1"
+
+ag-stack@37.0.0:
+  version "37.0.0"
+  resolved "https://registry.yarnpkg.com/ag-stack/-/ag-stack-37.0.0.tgz#27daca7120e780b6e117b5bb8d1aaeb41862a948"
+  integrity sha512-/EI0CPsmFKY/9LbvHWR/jdqXeeXjht9aLQ6xTeI11JCp8l8JYu4eHSAT+fPo/DbT3+wiwN7hyjzgDUZemo7eqQ==
 
 ajv@^6.14.0:
   version "6.15.0"

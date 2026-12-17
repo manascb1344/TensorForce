@@ -21,7 +21,7 @@
 		"@tippyjs/react": "^4.2.6",
 		"@vercel/analytics": "^1.2.2",
 		"@vercel/speed-insights": "^1.0.10",
-		"ag-grid-react": "^31.1.1",
+		"ag-grid-react": "^37.0.0",
 		"apexcharts": "^3.47.0",
 		"axios": "^1.7.9",
 		"prop-types": "^15.8.1",
