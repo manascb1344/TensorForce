@@ -1,0 +1,7 @@
+# Runtime dependencies for ML/News/app.py (derived from ML/News/requirements.txt)
+Flask==3.0.1
+flask-cors==4.0.0
+python-dotenv==1.0.0
+numpy==1.26.3
+transformers==4.38.0
+alpaca-trade-api @ git+https://github.com/alpacahq/alpaca-trade-api-python@9f75328188d7ff2ae7ede3975c590d00f8c3cb02
