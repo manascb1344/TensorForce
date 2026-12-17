@@ -17,6 +17,7 @@ import {
 	secretFingerprint,
 	isEncrypted,
 } from "./crypto.js";
+import { createAlpacaRouter } from "./alpaca.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
 import { createCache } from "./src/utils/cache.js";
@@ -1365,6 +1366,15 @@ export function createApp({
 			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
+
+	const alpacaRouter = createAlpacaRouter({
+		config: cfg,
+		resolveUserKeys,
+		alpacaFactory: clientFactory,
+		fetchImpl,
+		logger: log,
+	});
+	app.use("/api/alpaca", requireAuth, alpacaRouter);
 
 	app.get("/fetchAlpacaData", requireAuth, async (req, res) => {
 		const identity = getIdentity(req);
