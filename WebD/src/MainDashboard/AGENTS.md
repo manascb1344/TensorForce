@@ -1,0 +1,49 @@
+# WEBD/SRC/MAINDASHBOARD KNOWLEDGE BASE
+
+**Why this file:** score 9 — 51 source files, 5 subdirs; the dashboard app is a distinct domain with its own routes, state and data sources.
+
+## OVERVIEW
+Dashboard SPA mounted at `/dashboardv2/*`: shell (Sidebar/Navbar/ThemeSettings), 10 route views and theme state; talks directly to Alpaca, a local Flask sentiment API, and the Render backend.
+
+## STRUCTURE
+```
+MainDashboard/
+├── Dashv2.jsx      # shell + nested <Routes>; syncs Auth0 user to backend; nested hardcoded Auth0Provider
+├── pages/          # route views: Dashboard, Positions, Orders, News, Heatmap, SentimentPage, Shop, Profile, Contribute (+ index.jsx)
+├── components/     # chrome/widgets: Sidebar, Navbar, Header, Footer, Button, ChartsHeader, Cart, UserProfile, ThemeSettings, QuickTrade, MarketSentiment, RecentTrnx, Charts/AreaChart (+ index.jsx)
+├── contexts/       # ContextProvider + useStateContext (menu, color, mode, themeSettings, isSubmitted)
+├── data/           # dummy.jsx mock grid/theme data + avatar/product images
+└── CompanyFinancials/  # self-contained financials sub-app (own AGENTS.md); route /financials
+```
+
+## WHERE TO LOOK
+| Route | Page | Data source / notes |
+|-------|------|---------------------|
+| `/`, `/dashboard` | `pages/Dashboard.jsx` | Alpaca `/v2/account` + `/v2/clock`; `http://localhost:5050/get_sentiment` (fetched but ignored; gauge gets hardcoded `0.76`) |
+| `/positions` | `pages/Positions.jsx` | Alpaca `/v2/positions` + `/v2/account`; AG Grid + Apex donut |
+| `/orders` | `pages/Orders.jsx` | Alpaca `/v2/orders?status=all&limit=100`; AG Grid |
+| `/news` | `pages/News.jsx` | backend `GET /news` |
+| `/heatmap` | `pages/Heatmap.jsx` | Alpaca portfolio history; react-calendar-heatmap |
+| `/sentiment` | `pages/SentimentPage.jsx` | Financial Modeling Prep API (hardcoded key ×3); AG Grid |
+| `/shop` | `pages/Shop.jsx` | backend `/api/fetchModelDetails`, `/api/keys/:email`, `/api/models/buyers/*` |
+| `/profile` | `pages/Profile.jsx` | Auth0 user + backend `/api/keys/:email`, `/api/updateKeys`; MUI |
+| `/contribute` | `pages/Contribute.jsx` | mock submit via ContextProvider `isSubmitted` (no API) |
+| `/financials` | `CompanyFinancials/CompanyFinancials.jsx` | Finnhub/TradingView/Alpaca; see `CompanyFinancials/AGENTS.md` |
+
+Supporting widgets: `components/Sidebar.jsx` builds nav from `data/dummy.jsx` `links` (`/dashboardv2/${link.name}`); `components/QuickTrade.jsx` posts Alpaca orders and fetches latest bars; `components/Charts/AreaChart.jsx` uses Alpaca portfolio history; `components/MarketSentiment.jsx` gauge; `components/RecentTrnx.jsx` Alpaca activities.
+
+## CONVENTIONS
+- Theme/menu state via `useStateContext()`: `activeMenu`, `currentColor`, `currentMode` (`"Dark"`/`"Light"`), `themeSettings`; `Dashv2` toggles the `dark` class; `localStorage` is written (`themeMode`, `colorMode`) but never read back.
+- Browser Alpaca calls repeat `APCA-API-KEY-ID`/`APCA-API-SECRET-KEY` headers from `import.meta.env.VITE_ALPACA_API_KEY` / `VITE_ALPACA_API_SECRET` inline in each component.
+- Backend base URL is hardcoded `https://tensorforce-backend.onrender.com` in `Dashv2`, `pages/News`, `pages/Profile`, `pages/Shop`.
+- Icons: `react-icons`; tables: `ag-grid-react` (imports `ag-grid-community/styles/*`); charts: `react-apexcharts`, `react-calendar-heatmap`, `react-gauge-chart`; spinners: `react-spinners`; toasts: `react-toastify`; tooltips: `@tippyjs/react`.
+- Indentation: tabs. New pages go in `pages/` and must be added to `Dashv2.jsx` `<Routes>` (and `pages/index.jsx` if using the barrel).
+
+## ANTI-PATTERNS
+- `Dashv2.jsx` nests a second `Auth0Provider` with hardcoded domain/clientId; no route guard (`ProtectedRoute` unused in `AppRoutes.jsx`); components dereference `user` unguarded.
+- Nested `<Route path="/orders">` etc. use absolute paths under the `/dashboardv2/*` wildcard while Sidebar links go to `/dashboardv2/<name>` — routing mismatch.
+- `pages/index.jsx` re-exports only Dashboard/Orders/News/Contribute/SentimentPage; Positions/Heatmap/Shop/Profile/CompanyFinancials are imported by path in `Dashv2.jsx`.
+- `material.css` (3.4 MB minified Syncfusion) is imported globally in `Dashv2.jsx`; `data/dummy.jsx` is 730 lines of mostly dead Syncfusion demo data (only `links`, `cartData`, `themeColors`, `userProfileData` are used).
+- Dynamic Tailwind classes (`text-${...}`, `w-${...}`, `bg-${...}`) break JIT — present in `components/Button.jsx`, `pages/Dashboard.jsx`, `components/RecentTrnx.jsx`; replace with static class maps.
+- `currentMode` string is treated as boolean in CompanyFinancials (`Themes.DARK` always); `UserProfile.jsx` destructures `initialState` not exposed by the provider; `RecentTrnx.jsx` reads `pcColor/price` absent from Alpaca activity data.
+- `pages/Shop.jsx` calls backend endpoints that return plaintext API keys; don't extend that pattern.
