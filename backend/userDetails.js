@@ -6,9 +6,11 @@ export const userDetailsSchema = new mongoose.Schema({
 			user_id: { type: Number, unique: true },
 			username: { type: String },
 			email: { type: String, unique: true },
+			auth0Sub: { type: String, unique: true, sparse: true },
 			balance: { type: Number },
 			apiKey: { type: String },
 			apiSecretKey: { type: String },
+			apiKeyFingerprint: { type: String },
 		},
 	],
 	transactions: [
@@ -68,7 +70,11 @@ export const getNextUserId = async (UserDetails) => {
 	return 1;
 };
 
-export const generateUserIdAndSaveUser = async (UserDetails, userData = {}) => {
+export const generateUserIdAndSaveUser = async (
+	UserDetails,
+	userData = {},
+	options = {}
+) => {
 	let attempts = 0;
 	for (;;) {
 		const user_id = await getNextUserId(UserDetails);
@@ -78,12 +84,17 @@ export const generateUserIdAndSaveUser = async (UserDetails, userData = {}) => {
 			balance: 0,
 			username: userData.username,
 			email: userData.email,
+			auth0Sub: userData.auth0Sub,
 			apiKey: userData.apiKey,
 			apiSecretKey: userData.apiSecretKey,
+			apiKeyFingerprint: userData.apiKeyFingerprint,
 		};
 
 		if (!newUser.username) {
 			newUser.username = `user${user_id}`;
+		}
+		if (typeof options.prepareUser === "function") {
+			Object.assign(newUser, options.prepareUser(user_id, newUser) || {});
 		}
 
 		try {
