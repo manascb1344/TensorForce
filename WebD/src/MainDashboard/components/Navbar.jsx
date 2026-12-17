@@ -1,12 +1,11 @@
 import React, { useEffect, useCallback } from "react";
 import { AiOutlineMenu } from "react-icons/ai";
-import { FiShoppingCart } from "react-icons/fi";
 import { MdKeyboardArrowDown } from "react-icons/md";
 import Tippy from "@tippyjs/react";
 import "tippy.js/dist/tippy.css";
 import { useAuth0 } from "@auth0/auth0-react";
 import svg from "../../assets/avatar-svgrepo-com.svg";
-import { Cart, UserProfile } from ".";
+import { UserProfile } from ".";
 import { useStateContext } from "../contexts/ContextProvider";
 
 const NavButton = ({ title, customFunc, icon, color, dotColor }) => {
@@ -80,18 +79,6 @@ const Navbar = () => {
 				icon={<AiOutlineMenu />}
 			/>
 			<div className="flex">
-{/* 				<NavButton
-					title="Cart"
-					customFunc={() =>
-						setIsClicked((prevState) => ({
-							...prevState,
-							cart: !prevState.cart,
-						}))
-					}
-					color={currentColor}
-					icon={<FiShoppingCart />}
-				/> */}
-
 				<Tippy content="Profile" placement="bottom">
 					<div
 						className="flex items-center gap-2 cursor-pointer p-1 hover:bg-light-gray rounded-lg"
@@ -117,7 +104,6 @@ const Navbar = () => {
 						<MdKeyboardArrowDown className="text-gray-400 text-14" />
 					</div>
 				</Tippy>
-				{/* {isClicked.cart && <Cart />} */}
 				{isClicked.userProfile && <UserProfile />}
 			</div>
 		</div>

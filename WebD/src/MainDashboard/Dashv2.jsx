@@ -1,36 +1,23 @@
 import React, { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
-import "./material.css";
 import { useAuth0 } from "@auth0/auth0-react";
-import {
-	Navbar,
-	Footer,
-	Sidebar,
-	ThemeSettings,
-} from "./components";
+import { Navbar, Sidebar, ThemeSettings } from "./components";
 import {
 	Dashboard,
 	Orders,
-	// Calendar,
 	News,
-	// Stacked,
-	// Pyramid,
 	Contribute,
-	// Area,
-	// Bar,
-	// ColorPicker,
-	// Editor,
+	SentimentPage,
+	Positions,
+	Profile,
+	Heatmap,
+	Shop,
 } from "./pages";
 import axios from "axios";
-import Profile from "./pages/Profile";
 import { useStateContext } from "./contexts/ContextProvider";
 import { API_BASE_URL } from "../config";
 import "./App.css";
 import CompanyFinancials from "./CompanyFinancials/CompanyFinancials";
-import Positions from "./pages/Positions";
-import Heatmap from "./pages/Heatmap";
-import Shop from "./pages/Shop";
-import SentimentPage from "./pages/SentimentPage";
 
 const Dashv2 = () => {
 	const {
