@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { generateUserIdAndSaveUser, getNextUserId } from "../userDetails.js";
+import { decryptSecret } from "../crypto.js";
+
+const TEST_ENCRYPTION_KEY = "c3d4e5f6".repeat(8);
 
 const baseConfig = {
+	apiKeyEncryptionKey: TEST_ENCRYPTION_KEY,
 	corsOrigins: [],
 	alpacaKeyId: "",
 	alpacaSecretKey: "",
@@ -72,7 +76,11 @@ test("routes pass projections to Mongo queries", async () => {
 	assert.equal(keysRes.status, 200);
 	assert.deepEqual(keysArgs, [
 		{ "user.email": "a@b.com" },
-		{ "user.apiKey": 1, "user.apiSecretKey": 1 },
+		{
+			"user.user_id": 1,
+			"user.apiKey": 1,
+			"user.apiSecretKey": 1,
+		},
 	]);
 
 	let buyersArgs;
@@ -211,11 +219,19 @@ test("POST /api/models/buyers/add/:model_id uses findOneAndUpdate with $push", a
 		.send({ apiKey: "key-1", apiSecretKey: "secret-1" });
 	assert.equal(missing.status, 404);
 	assert.deepEqual(missing.body, { error: "Model not found." });
-	assert.deepEqual(updateArgs, [
-		{ model_id: 3 },
-		{ $push: { buyers: { apiKey: "key-1", apiSecretKey: "secret-1" } } },
-		{ new: true },
-	]);
+	assert.equal(updateArgs[0].model_id, 3);
+	assert.deepEqual(updateArgs[2], { new: true });
+	const pushedBuyer = updateArgs[1].$push.buyers;
+	assert.match(pushedBuyer.apiKey, /^tfk:v1:v1:/);
+	assert.match(pushedBuyer.apiKeyFingerprint, /^[0-9a-f]{64}$/);
+	assert.equal(pushedBuyer.apiSecretKey, undefined);
+	assert.equal(
+		decryptSecret(pushedBuyer.apiKey, {
+			key: TEST_ENCRYPTION_KEY,
+			aad: "buyer:3:apiKey",
+		}),
+		"key-1"
+	);
 
 	updateResult = { _id: "model-id" };
 	const success = await request(app)
@@ -270,7 +286,15 @@ test("POST /api/add-transaction/:userId uses updateOne with $push and validators
 test("PUT /api/updateKeys uses updateOne with positional $set", async () => {
 	const calls = [];
 	let updateResult = { matchedCount: 1 };
+	const findOneCalls = [];
 	const UserDetails = {
+		findOne: async (...args) => {
+			findOneCalls.push(args);
+			return {
+				_id: "user-id",
+				user: [{ user_id: 7, email: "user@example.com" }],
+			};
+		},
 		updateOne: async (...args) => {
 			calls.push(args);
 			return updateResult;
@@ -286,16 +310,30 @@ test("PUT /api/updateKeys uses updateOne with positional $set", async () => {
 	assert.deepEqual(success.body, {
 		message: "API Key and Secret Key updated successfully",
 	});
-	assert.deepEqual(calls[0], [
+	assert.deepEqual(findOneCalls[0], [
 		{ "user.email": "user@example.com" },
-		{
-			$set: {
-				"user.$.apiKey": "new-key",
-				"user.$.apiSecretKey": "new-secret",
-			},
-		},
-		{ runValidators: true },
+		{ "user.user_id": 1, "user.email": 1 },
 	]);
+	assert.deepEqual(calls[0][0], { "user.email": "user@example.com" });
+	assert.deepEqual(calls[0][2], { runValidators: true });
+	const setFields = calls[0][1].$set;
+	assert.match(setFields["user.$.apiKey"], /^tfk:v1:v1:/);
+	assert.match(setFields["user.$.apiSecretKey"], /^tfk:v1:v1:/);
+	assert.match(setFields["user.$.apiKeyFingerprint"], /^[0-9a-f]{64}$/);
+	assert.equal(
+		decryptSecret(setFields["user.$.apiKey"], {
+			key: TEST_ENCRYPTION_KEY,
+			aad: "user:7:apiKey",
+		}),
+		"new-key"
+	);
+	assert.equal(
+		decryptSecret(setFields["user.$.apiSecretKey"], {
+			key: TEST_ENCRYPTION_KEY,
+			aad: "user:7:apiSecretKey",
+		}),
+		"new-secret"
+	);
 
 	updateResult = { matchedCount: 0 };
 	const missing = await request(app).put("/api/updateKeys").send({

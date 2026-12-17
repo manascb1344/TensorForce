@@ -13,6 +13,9 @@ export const modelDetailsSchema = new mongoose.Schema({
 	price: { type: Number },
 	buyers: [
 		{
+			email: { type: String },
+			apiKeyFingerprint: { type: String },
+			purchasedAt: { type: Date },
 			apiKey: { type: String },
 			apiSecretKey: { type: String },
 		},

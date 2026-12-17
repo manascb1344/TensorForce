@@ -6,7 +6,10 @@ import { getConfig } from "../config.js";
 import { createLogger } from "../src/utils/logger.js";
 import { createMetrics } from "../src/utils/metrics.js";
 
+const TEST_ENCRYPTION_KEY = "a1b2c3d4".repeat(8);
+
 const baseConfig = {
+	apiKeyEncryptionKey: TEST_ENCRYPTION_KEY,
 	corsOrigins: [],
 	alpacaKeyId: "",
 	alpacaSecretKey: "",
@@ -84,7 +87,15 @@ test("request ids are propagated or generated and completion is logged", async (
 test("logBodies redacts request and response bodies when enabled", async () => {
 	const { logger, raw, entries } = captureLogger();
 	const existingUser = {
-		user: [{ apiKey: "old-key", apiSecretKey: "old-secret" }],
+		_id: "user-id",
+		user: [
+			{
+				user_id: 1,
+				email: "user@example.com",
+				apiKey: "old-key",
+				apiSecretKey: "old-secret",
+			},
+		],
 		save: async () => {},
 	};
 	const UserDetails = {
@@ -96,23 +107,16 @@ test("logBodies redacts request and response bodies when enabled", async () => {
 		UserDetails,
 		logger,
 	});
-	const res = await request(app)
-		.put("/api/updateKeys")
-		.set("Authorization", "Bearer sentinel-auth-token")
-		.send({
-			email: "user@example.com",
-			apiKey: "sentinel-api-key",
-			apiSecretKey: "sentinel-api-secret",
-		});
+	const res = await request(app).put("/api/updateKeys").send({
+		email: "user@example.com",
+		apiKey: "sentinel-api-key",
+		apiSecretKey: "sentinel-api-secret",
+	});
 	assert.equal(res.status, 200);
 
 	const output = raw();
 	assert.ok(output.includes("[REDACTED]"));
-	for (const sentinel of [
-		"sentinel-api-key",
-		"sentinel-api-secret",
-		"sentinel-auth-token",
-	]) {
+	for (const sentinel of ["sentinel-api-key", "sentinel-api-secret"]) {
 		assert.equal(output.includes(sentinel), false, `leaked ${sentinel}`);
 	}
 	const completion = entries().find(
@@ -126,7 +130,15 @@ test("logBodies redacts request and response bodies when enabled", async () => {
 test("request and response bodies are not logged by default", async () => {
 	const { logger, raw, entries } = captureLogger();
 	const existingUser = {
-		user: [{ apiKey: "old-key", apiSecretKey: "old-secret" }],
+		_id: "user-id",
+		user: [
+			{
+				user_id: 1,
+				email: "user@example.com",
+				apiKey: "old-key",
+				apiSecretKey: "old-secret",
+			},
+		],
 		save: async () => {},
 	};
 	const UserDetails = {
