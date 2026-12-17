@@ -154,6 +154,10 @@ pip install -r requirements.txt
 
 Model weights (`*.h5`), SavedModels, tuner results and generated CSVs are regenerable outputs and are not committed. Train models with `ML/ManasTest/h5create.py`.
 
+### Containerization & Deployment
+
+Docker images, the local Docker Compose stack, Kubernetes manifests, and the gated CI/CD workflow with automatic rollback are documented in [deploy/README.md](deploy/README.md).
+
 ## Usage
 
 ### Frontend

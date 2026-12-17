@@ -1,0 +1,228 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  publish:
+    name: Publish images to GHCR
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+      - name: Lowercase image owner
+        id: owner
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: echo "value=$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: docker/backend.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-backend:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push webd
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: docker/webd.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-webd:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-webd:latest
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
+            VITE_SENTIMENT_API_URL=${{ vars.VITE_SENTIMENT_API_URL }}
+            VITE_AUTH0_DOMAIN=${{ vars.VITE_AUTH0_DOMAIN }}
+            VITE_AUTH0_CLIENT_ID=${{ vars.VITE_AUTH0_CLIENT_ID }}
+            VITE_ALPACA_API_KEY=${{ secrets.VITE_ALPACA_API_KEY }}
+            VITE_ALPACA_API_SECRET=${{ secrets.VITE_ALPACA_API_SECRET }}
+            VITE_FINNHUB_API_KEY=${{ secrets.VITE_FINNHUB_API_KEY }}
+            VITE_FMP_API_KEY=${{ secrets.VITE_FMP_API_KEY }}
+            VITE_EMAILJS_SERVICE_ID=${{ vars.VITE_EMAILJS_SERVICE_ID }}
+            VITE_EMAILJS_TEMPLATE_ID=${{ vars.VITE_EMAILJS_TEMPLATE_ID }}
+            VITE_EMAILJS_PUBLIC_KEY=${{ vars.VITE_EMAILJS_PUBLIC_KEY }}
+          cache-from: type=gha,scope=webd
+          cache-to: type=gha,mode=max,scope=webd
+      - name: Build and push ml-news
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: docker/ml-news.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-ml-news:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tensorforce-ml-news:latest
+          cache-from: type=gha,scope=ml-news
+          cache-to: type=gha,mode=max,scope=ml-news
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: publish
+    if: >
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+      - name: Install kubectl and kustomize
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/kubectl" "https://dl.k8s.io/release/v1.32.0/bin/linux/amd64/kubectl"
+          chmod +x "$RUNNER_TEMP/kubectl"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+      - name: Configure kubectl
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KUBE_CONFIG_B64:-}" ]; then
+            echo "::error::KUBE_CONFIG secret is missing; refusing to deploy"
+            exit 1
+          fi
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG_B64" | base64 --decode > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          if [ ! -s "$HOME/.kube/config" ]; then
+            echo "::error::KUBE_CONFIG decoded to an empty file; refusing to deploy"
+            exit 1
+          fi
+          kubectl cluster-info --request-timeout=15s
+      - name: Deploy with rollout verification and automatic rollback
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          OWNER="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          OVERLAY=deploy/k8s/overlays/prod
+          RELEASED=0
+          PF_BACKEND=""
+          PF_WEBD=""
+          PF_ML=""
+          cleanup() {
+            for pid in "$PF_BACKEND" "$PF_WEBD" "$PF_ML"; do
+              if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+            done
+          }
+          rollback() {
+            if [ ! -s "$HOME/.kube/config" ]; then
+              echo "::warning::No kubeconfig available; skipping rollback"
+              return 0
+            fi
+            if [ "$RELEASED" != "1" ]; then
+              echo "No release applied; skipping rollback"
+              return 0
+            fi
+            cleanup
+            echo "::warning::Deployment failed after apply; rolling back backend, webd, ml-news"
+            local d
+            for d in backend webd ml-news; do
+              if [ "${PRIOR_EXISTED[$d]:-0}" = "1" ]; then
+                echo "Rolling back deployment/$d"
+                kubectl -n tensorforce rollout undo "deployment/$d" || true
+              else
+                echo "Skipping rollback for deployment/$d: no prior revision (first deploy)"
+              fi
+            done
+            for d in backend webd ml-news; do
+              if [ "${PRIOR_EXISTED[$d]:-0}" = "1" ]; then
+                kubectl -n tensorforce rollout status "deployment/$d" --timeout=120s || true
+              fi
+            done
+          }
+          on_error() {
+            echo "::error::Deploy failed; initiating cleanup and rollback"
+            cleanup
+            rollback || true
+            exit 1
+          }
+          declare -A PRIOR_EXISTED=()
+          trap on_error ERR
+          for d in backend webd ml-news; do
+            if kubectl -n tensorforce get "deployment/$d" >/dev/null 2>&1; then
+              PRIOR_EXISTED[$d]=1
+            else
+              PRIOR_EXISTED[$d]=0
+            fi
+          done
+          (
+            cd "$OVERLAY"
+            kustomize edit set image \
+              "ghcr.io/manascb1344/tensorforce-backend=${REGISTRY}/${OWNER}/tensorforce-backend:${IMAGE_TAG}" \
+              "ghcr.io/manascb1344/tensorforce-webd=${REGISTRY}/${OWNER}/tensorforce-webd:${IMAGE_TAG}" \
+              "ghcr.io/manascb1344/tensorforce-ml-news=${REGISTRY}/${OWNER}/tensorforce-ml-news:${IMAGE_TAG}"
+          )
+          RELEASED=1
+          kubectl apply -k "$OVERLAY"
+          for d in backend webd ml-news; do
+            kubectl -n tensorforce rollout status "deployment/$d" --timeout=180s
+          done
+          kubectl -n tensorforce port-forward svc/backend 15000:5000 >/tmp/pf-backend.log 2>&1 &
+          PF_BACKEND=$!
+          kubectl -n tensorforce port-forward svc/webd 18080:80 >/tmp/pf-webd.log 2>&1 &
+          PF_WEBD=$!
+          kubectl -n tensorforce port-forward svc/ml-news 15050:5050 >/tmp/pf-ml.log 2>&1 &
+          PF_ML=$!
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:15000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          for _ in $(seq 1 30); do
+            if [ "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)" = "200" ]; then break; fi
+            sleep 1
+          done
+          for _ in $(seq 1 30); do
+            if [ "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:15050/health || true)" = "200" ]; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:15000/health | grep -q '"status":"ok"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)" = "200"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/dashboardv2)" = "200"
+          curl -fsS -X POST http://127.0.0.1:15050/get_sentiment \
+            -H 'Content-Type: application/json' -d '{"symbol":"SPY"}' | grep -qE '^[0-9]+(\.[0-9]+)?$'
+          cleanup
+          echo "Deployment and smoke tests passed for ${IMAGE_TAG}"

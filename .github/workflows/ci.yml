@@ -47,7 +47,7 @@ jobs:
           cache: yarn
           cache-dependency-path: backend/yarn.lock
       - name: Enable Yarn 1
-        run: corepack prepare yarn@1.22.22 --activate
+        run: corepack enable && corepack prepare yarn@1.22.22 --activate
       - run: yarn install --frozen-lockfile
       - run: yarn lint
       - run: yarn test
@@ -65,3 +65,55 @@ jobs:
       - run: python -m compileall -q ML
       - run: pip install -r ML/requirements-dev.txt
       - run: python -m pytest ML/tests -q
+
+  compose:
+    name: Docker Compose config
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Validate compose file
+        run: docker compose config -q
+
+  docker:
+    name: Docker (${{ matrix.image }})
+    needs: [webd, backend, ml]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            dockerfile: docker/backend.Dockerfile
+            build-args: ""
+          - image: webd
+            dockerfile: docker/webd.Dockerfile
+            build-args: |
+              VITE_API_BASE_URL=http://localhost:5000
+              VITE_SENTIMENT_API_URL=http://localhost:5050/get_sentiment
+              VITE_AUTH0_DOMAIN=
+              VITE_AUTH0_CLIENT_ID=
+              VITE_ALPACA_API_KEY=
+              VITE_ALPACA_API_SECRET=
+              VITE_FINNHUB_API_KEY=
+              VITE_FMP_API_KEY=
+              VITE_EMAILJS_SERVICE_ID=
+              VITE_EMAILJS_TEMPLATE_ID=
+              VITE_EMAILJS_PUBLIC_KEY=
+          - image: ml-news
+            dockerfile: docker/ml-news.Dockerfile
+            build-args: ""
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          build-args: ${{ matrix.build-args }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

@@ -83,6 +83,11 @@ def calculate_average_sentiment(symbol):
         print(f"Error calculating average sentiment: {e}")
 
 
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"})
+
+
 @app.route("/get_sentiment", methods=["POST"])
 def get_sentiment():
     try:
@@ -99,4 +104,7 @@ if __name__ == "__main__":
     threading.Thread(
         target=calculate_average_sentiment, args=(DEFAULT_SYMBOL,), daemon=True
     ).start()
-    app.run(port=int(os.getenv("SENTIMENT_PORT", "5050")))
+    app.run(
+        host=os.getenv("SENTIMENT_HOST", "127.0.0.1"),
+        port=int(os.getenv("SENTIMENT_PORT", "5050")),
+    )

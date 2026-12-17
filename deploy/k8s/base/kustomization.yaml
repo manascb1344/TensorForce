@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - backend-configmap.yaml
+  - ml-news-configmap.yaml
+  - backend-deployment.yaml
+  - backend-service.yaml
+  - webd-deployment.yaml
+  - webd-service.yaml
+  - ml-news-deployment.yaml
+  - ml-news-service.yaml
+  - ingress.yaml
+  - hpa.yaml

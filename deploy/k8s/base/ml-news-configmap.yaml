@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ml-news-config
+  namespace: tensorforce
+data:
+  SENTIMENT_PORT: "5050"
+  SENTIMENT_HOST: 0.0.0.0
+  SENTIMENT_SYMBOL: SPY
+  # Override per environment (e.g. https://tensorforce.vercel.app)
+  SENTIMENT_CORS_ORIGIN: https://tensorforce.example.com
