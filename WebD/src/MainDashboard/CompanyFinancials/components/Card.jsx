@@ -1,19 +1,10 @@
 import React from "react";
-import { useStateContext } from "../../contexts/ContextProvider";
+import { Card as UiCard } from "../../../components/ui";
 
-const Card = ({ children }) => {
-	const { currentMode } = useStateContext();
-	return (
-		<div
-			className={`w-full h-full rounded-md relative p-8 border-2 ${
-				currentMode === "Dark"
-					? "bg-gray-900 border-gray-800"
-					: "bg-white border-neutral-200"
-			}`}
-		>
-			{children}
-		</div>
-	);
-};
+const Card = ({ className = "", children, ...rest }) => (
+	<UiCard className={`relative p-6 ${className}`.trim()} {...rest}>
+		{children}
+	</UiCard>
+);
 
 export default Card;

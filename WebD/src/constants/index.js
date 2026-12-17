@@ -1,216 +1,92 @@
 import {
-  people01,
-  people02,
-  people03,
-  facebook,
-  instagram,
-  linkedin,
-  twitter,
-  airbnb,
-  binance,
-  coinbase,
-  dropbox,
-  send,
-  shield,
-  star,
-} from "../assets";
+  LuSignal,
+  LuBookOpen,
+  LuNewspaper,
+  LuGauge,
+  LuCalendarDays,
+} from "react-icons/lu";
 
 export const navLinks = [
-  {
-    id: "home",
-    title: "Home",
-  },
-  {
-    id: "features",
-    title: "Features",
-  },
-  {
-    id: "product",
-    title: "Product",
-  },
-  {
-    id: "clients",
-    title: "Clients",
-  },
-  {
-    id: "contact",
-    title: "Contact Us",
-  },
+  { label: "Home", href: "/#home" },
+  { label: "Features", href: "/#features" },
+  { label: "Workflow", href: "/#workflow" },
+  { label: "Models", href: "/#models" },
+  { label: "Contact", href: "/contact" },
 ];
 
 export const features = [
   {
-    id: "feature-1",
-    icon: star,
-    title: "Profitable Trades",
-    content:
-      "The best trading platforms offer some tantalizing combinations of data analysis and investment opportunities.",
+    id: "model-signals",
+    icon: LuSignal,
+    title: "Model signals",
+    content: "Load a trained model and see its buy and sell calls for a symbol.",
   },
   {
-    id: "feature-2",
-    icon: shield,
-    title: "100% Secured",
-    content:
-      "We take proactive steps make sure your information and transactions are secure.",
+    id: "paper-execution",
+    icon: LuBookOpen,
+    title: "Paper execution",
+    content: "Place orders on a simulated account where mistakes cost nothing.",
   },
   {
-    id: "feature-3",
-    icon: send,
-    title: "Portfolio Transfer",
-    content:
-      "A seamless portfolio transfer can save you a lot of time and effort.",
+    id: "market-context",
+    icon: LuNewspaper,
+    title: "Market context",
+    content: "News and social sentiment sit next to the chart before you commit.",
   },
 ];
 
-export const feedback = [
+export const productCapabilities = [
   {
-    id: "feedback-1",
+    id: "financials",
+    icon: LuBookOpen,
+    title: "Company financials",
     content:
-      "Money is only a tool. It will take you wherever you wish, but it will not replace you as the driver.",
-    name: "Herman Jensen",
-    title: "Founder & Leader",
-    img: people01,
+      "Live quote and company profile from Finnhub with a TradingView price chart.",
   },
   {
-    id: "feedback-2",
-    content:
-      "Money makes your life easier. If you're lucky to have it, you're lucky.",
-    name: "Steve Mark",
-    title: "Founder & Leader",
-    img: people02,
+    id: "news",
+    icon: LuNewspaper,
+    title: "News feed",
+    content: "Recent headlines for the symbol you are researching.",
   },
   {
-    id: "feedback-3",
-    content:
-      "It is usually people in the money business, finance, and international trade that are really rich.",
-    name: "Kenn Gallagher",
-    title: "Founder & Leader",
-    img: people03,
+    id: "sentiment",
+    icon: LuGauge,
+    title: "Social sentiment",
+    content: "A sentiment gauge aggregated from recent public posts.",
+  },
+  {
+    id: "heatmap",
+    icon: LuCalendarDays,
+    title: "Portfolio heatmap",
+    content: "Daily profit and loss laid out on a calendar heatmap.",
   },
 ];
 
-export const stats = [
+export const workflowSteps = [
   {
-    id: "stats-1",
-    title: "User Active",
-    value: "3800+",
+    id: "01",
+    title: "Pick a symbol",
+    content: "Search the market and open the company you want to study.",
   },
   {
-    id: "stats-2",
-    title: "Trusted by Company",
-    value: "230+",
+    id: "02",
+    title: "Read the signal and financials",
+    content: "Compare the model call against the chart, quote and news.",
   },
   {
-    id: "stats-3",
-    title: "Transaction",
-    value: "$230M+",
+    id: "03",
+    title: "Place a paper order",
+    content: "Route the order to the paper desk and track it in your book.",
   },
 ];
 
 export const footerLinks = [
-  {
-    title: "Useful Links",
-    links: [
-      {
-        name: "Content",
-        link: "https://www.TensorForce.com/content/",
-      },
-      {
-        name: "How it Works",
-        link: "https://www.TensorForce.com/how-it-works/",
-      },
-      {
-        name: "Create",
-        link: "https://www.TensorForce.com/create/",
-      },
-      {
-        name: "Explore",
-        link: "https://www.TensorForce.com/explore/",
-      },
-      {
-        name: "Terms & Services",
-        link: "https://www.TensorForce.com/terms-and-services/",
-      },
-    ],
-  },
-  {
-    title: "Community",
-    links: [
-      {
-        name: "Help Center",
-        link: "https://www.TensorForce.com/help-center/",
-      },
-      {
-        name: "Partners",
-        link: "https://www.TensorForce.com/partners/",
-      },
-      {
-        name: "Suggestions",
-        link: "https://www.TensorForce.com/suggestions/",
-      },
-      {
-        name: "Blog",
-        link: "https://www.TensorForce.com/blog/",
-      },
-      {
-        name: "Newsletters",
-        link: "https://www.TensorForce.com/newsletters/",
-      },
-    ],
-  },
-  {
-    title: "Partner",
-    links: [
-      {
-        name: "Our Partner",
-        link: "https://www.TensorForce.com/our-partner/",
-      },
-      {
-        name: "Become a Partner",
-        link: "https://www.TensorForce.com/become-a-partner/",
-      },
-    ],
-  },
+  { label: "Features", href: "/#features" },
+  { label: "Workflow", href: "/#workflow" },
+  { label: "Financials", href: "/dashboardv2/financials" },
+  { label: "Models", href: "/#models" },
+  { label: "Contact", href: "/contact" },
 ];
 
-export const socialMedia = [
-  {
-    id: "social-media-1",
-    icon: instagram,
-    link: "https://www.instagram.com/",
-  },
-  {
-    id: "social-media-2",
-    icon: facebook,
-    link: "https://www.facebook.com/",
-  },
-  {
-    id: "social-media-3",
-    icon: twitter,
-    link: "https://www.twitter.com/",
-  },
-  {
-    id: "social-media-4",
-    icon: linkedin,
-    link: "https://www.linkedin.com/",
-  },
-];
-
-export const clients = [
-  {
-    id: "client-1",
-    logo: airbnb,
-  },
-  {
-    id: "client-2",
-    logo: binance,
-  },
-  {
-    id: "client-3",
-    logo: coinbase,
-  },
-  {
-    id: "client-4",
-    logo: dropbox,
-  },
-];
+export const githubUrl = "https://github.com/manascb1344/TensorForce";

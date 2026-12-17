@@ -1,228 +1,155 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { AgGridReact } from "ag-grid-react";
-import "ag-grid-community/styles/ag-grid.css";
-import "ag-grid-community/styles/ag-theme-quartz.css";
-import ReactApexChart from "react-apexcharts";
-import { HashLoader } from "react-spinners";
+import React, { useMemo } from "react";
+import * as api from "../../lib/api";
+import { mapPosition } from "../../lib/mappers";
+import useApi from "../../hooks/useApi";
+import {
+  Card,
+  DataTable,
+  PageHeader,
+  SplitBar,
+  StateMessage,
+} from "../../components/ui";
+import { signed } from "../../lib/format";
 
-const options = {
-	method: "GET",
-	headers: {
-		accept: "application/json",
-		"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-		"APCA-API-SECRET-KEY": import.meta.env.VITE_ALPACA_API_SECRET,
-	},
+const fetchPositionsData = (signal) =>
+  Promise.all([api.getPositions(signal), api.getAccount(signal)]).then(
+    ([positions, account]) => ({
+      positions: Array.isArray(positions) ? positions : [],
+      account: account && typeof account === "object" ? account : {},
+    })
+  );
+
+const Positions = () => {
+  const { data, loading, error, retry } = useApi(fetchPositionsData, []);
+
+  const positions = useMemo(
+    () => (data ? data.positions.map(mapPosition) : []),
+    [data]
+  );
+
+  const { longExposure, shortExposure, buyingPower } = useMemo(() => {
+    let long = 0;
+    let short = 0;
+    positions.forEach((position) => {
+      if (position.side === "short") short += position.exposure;
+      else long += position.exposure;
+    });
+    const power = data ? Number(data.account.buying_power) || 0 : 0;
+    return { longExposure: long, shortExposure: short, buyingPower: power };
+  }, [positions, data]);
+
+  const used = longExposure + shortExposure;
+  const available = Math.max(buyingPower - used, 0);
+
+  const columns = [
+    { key: "symbol", label: "Symbol", align: "left", sortable: true },
+    {
+      key: "quantity",
+      label: "Quantity",
+      type: "number",
+      align: "right",
+      sortable: true,
+    },
+    {
+      key: "avgEntryPrice",
+      label: "Avg entry",
+      type: "currency",
+      align: "right",
+      sortable: true,
+    },
+    { key: "side", label: "Side", align: "left", filterable: true },
+    {
+      key: "marketValue",
+      label: "Market value",
+      type: "currency",
+      align: "right",
+      sortable: true,
+    },
+    {
+      key: "unrealizedPl",
+      label: "Unrealized P/L",
+      align: "right",
+      sortable: true,
+      render: (row, raw) => (
+        <span
+          className={`num ${raw > 0 ? "text-positive" : raw < 0 ? "text-negative" : ""}`}
+        >
+          {signed(raw, { currency: "USD" })}
+        </span>
+      ),
+    },
+    {
+      key: "currentPrice",
+      label: "Current price",
+      type: "currency",
+      align: "right",
+      sortable: true,
+    },
+  ];
+
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Positions"
+        description="Open positions with exposure and buying power from your paper trading account."
+      />
+
+      {loading && <StateMessage state="loading" />}
+
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          title="Could not load positions"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && (
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-4">
+              <SplitBar
+                label="Exposure"
+                parts={[
+                  {
+                    label: "Long",
+                    value: longExposure,
+                    className: "bg-positive",
+                  },
+                  {
+                    label: "Short",
+                    value: shortExposure,
+                    className: "bg-negative",
+                  },
+                ]}
+              />
+            </Card>
+            <Card className="p-4">
+              <SplitBar
+                label="Buying power"
+                parts={[
+                  { label: "Used", value: used, className: "bg-accent" },
+                  {
+                    label: "Available",
+                    value: available,
+                    className: "bg-raised",
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+
+          <DataTable
+            columns={columns}
+            rows={positions}
+            pageSize={15}
+            emptyMessage="No open positions."
+          />
+        </>
+      )}
+    </div>
+  );
 };
 
-const Loader = () => (
-	<div className="flex flex-col items-center justify-center h-full">
-		<HashLoader className="" color="#79E6EA" size={60} />
-		<p className="mt-8 text-white text-2xl font-semibold animate-pulse">
-			Loading...
-		</p>
-	</div>
-);
-
-const FinancialPositionsPage = () => {
-	const [loading, setLoading] = useState(true);
-	const [positions, setPositions] = useState([]);
-	const [buyCost, setBuyCost] = useState(0);
-	const [sellCostBasis, setSellCostBasis] = useState(0);
-	const [totalBuyingPower, setTotalBuyingPower] = useState(0);
-
-	useEffect(() => {
-		Promise.all([
-			fetch(
-				"https://paper-api.alpaca.markets/v2/positions",
-				options
-			),
-			fetch("https://paper-api.alpaca.markets/v2/account", options),
-		])
-			.then(([positionsRes, accountRes]) =>
-				Promise.all([positionsRes.json(), accountRes.json()])
-			)
-			.then(([positionsData, accountData]) => {
-				const rowData = positionsData.map((position) => ({
-					Symbol: position.symbol,
-					Quantity: position.qty,
-					"Avg Entry Price": parseFloat(position.avg_entry_price),
-					Side: position.side,
-					"Market Value": parseFloat(position.market_value),
-					"Unrealized P/L": parseFloat(position.unrealized_pl),
-					"Current Price": parseFloat(position.current_price),
-				}));
-
-				let buyTotal = 0;
-				let sellTotal = 0;
-				rowData.forEach((position) => {
-					if (position.Side === "long") {
-						buyTotal +=
-							position["Avg Entry Price"] * position.Quantity;
-					} else if (position.Side === "short") {
-						sellTotal +=
-							position["Avg Entry Price"] * position.Quantity;
-					}
-				});
-
-				setBuyCost(buyTotal);
-				setSellCostBasis(sellTotal);
-				setTotalBuyingPower(parseFloat(accountData.buying_power));
-				setPositions(rowData);
-			})
-			.catch((err) => console.error(err))
-			.finally(() => setLoading(false));
-	}, []);
-
-	const colDefs = useMemo(
-		() => [
-			{ field: "Symbol" },
-			{ field: "Quantity" },
-			{ field: "Avg Entry Price" },
-			{ field: "Side" },
-			{ field: "Market Value" },
-			{ field: "Unrealized P/L" },
-			{ field: "Current Price" },
-		],
-		[]
-	);
-
-	if (loading) {
-		return <Loader />;
-	}
-
-	return (
-		<div
-			className="centered-container"
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				alignItems: "center",
-				height: "100vh",
-				paddingBottom: "5em",
-			}}
-		>
-			<div
-				style={{
-					display: "flex",
-					justifyContent: "space-around",
-					width: "100%",
-				}}
-			>
-				<ApexBuySellTotalChart
-					buyTotal={buyCost}
-					sellTotal={sellCostBasis}
-					chartId="chart1"
-				/>
-				<ApexValueUsedChart
-					buyTotal={buyCost}
-					sellTotal={sellCostBasis}
-					totalBuyingPower={totalBuyingPower}
-					chartId="chart2"
-				/>
-			</div>
-			<div
-				className="ag-theme-quartz-dark"
-				style={{ width: "88%", flex: "1" }}
-			>
-				<AgGridReact rowData={positions} columnDefs={colDefs} />
-			</div>
-		</div>
-	);
-};
-
-const ApexBuySellTotalChart = ({ buyTotal, sellTotal, chartId }) => {
-	const seriesData = useMemo(
-		() => [buyTotal, -sellTotal],
-		[buyTotal, sellTotal]
-	);
-	const labels = useMemo(() => ["Buy Total", "Sell Total"], []);
-
-	const options = {
-		chart: {
-			type: "donut",
-			foreColor: "#FFFFFF",
-		},
-		labels: labels,
-		colors: ["#59CE8F", "#FF1E00"],
-		plotOptions: {
-			pie: {
-				dataLabels: {
-					style: {
-						colors: ["#FFFFFF"],
-						fontSize: "13px",
-					},
-				},
-			},
-		},
-	};
-
-	return (
-		<div style={{ width: "25%", marginBottom: "2em" }}>
-			<div id={chartId}>
-				<ReactApexChart
-					options={options}
-					series={seriesData}
-					type="donut"
-				/>
-			</div>
-		</div>
-	);
-};
-
-const ApexValueUsedChart = ({
-	buyTotal,
-	sellTotal,
-	chartId,
-	totalBuyingPower,
-}) => {
-	const usedBuyingPower = useMemo(
-		() => buyTotal - sellTotal,
-		[buyTotal, sellTotal]
-	);
-	const availableBuyingPower = useMemo(
-		() => totalBuyingPower - usedBuyingPower,
-		[totalBuyingPower, usedBuyingPower]
-	);
-
-	const seriesData = useMemo(
-		() => [usedBuyingPower, availableBuyingPower],
-		[usedBuyingPower, availableBuyingPower]
-	);
-	const labels = useMemo(
-		() => ["Used Buying Power", "Available Buying Power"],
-		[]
-	);
-
-	const options = {
-		chart: {
-			type: "donut",
-			foreColor: "#FFFFFF",
-		},
-		labels: labels,
-		colors: ["#FF1E00", "#59CE8F"],
-		plotOptions: {
-			pie: {
-				dataLabels: {
-					style: {
-						colors: ["#FFFFFF"],
-						fontSize: "13px",
-					},
-				},
-			},
-		},
-	};
-
-	return (
-		<div style={{ width: "31%", marginBottom: "2em" }}>
-			<div id={chartId}>
-				<ReactApexChart
-					options={options}
-					series={seriesData}
-					type="donut"
-				/>
-			</div>
-		</div>
-	);
-};
-
-export default FinancialPositionsPage;
+export default Positions;

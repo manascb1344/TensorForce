@@ -1,21 +1,40 @@
 import React, { useContext } from "react";
 import StockContext from "../context/StockContext";
-const SearchResults = ({ results }) => {
+
+const SearchResults = ({ results = [], onSelect, activeIndex = -1 }) => {
 	const { setStockSymbol } = useContext(StockContext);
+
+	const pick = (symbol) => {
+		if (onSelect) onSelect(symbol);
+		else setStockSymbol(symbol);
+	};
 
 	return (
 		<ul
-			className={`absolute top-12 border-2 w-full rounded-md h-64 overflow-y-scroll bg-gray-900 border-gray-800 custom-scrollbar custom-scrollbar-dark`}
+			id="stock-search-listbox"
+			role="listbox"
+			aria-label="Symbol suggestions"
+			className="absolute top-full left-0 z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-line bg-raised shadow-lg"
 		>
-			{results.map((item) => {
+			{results.map((item, index) => {
+				const active = index === activeIndex;
 				return (
 					<li
-						key={item.symbol}
-						className="cursor-pointer p-4 m-2 flex items-center justify-between rounded-md hover:bg-indigo-200 transition duration-300"
-						onClick={() => setStockSymbol(item.symbol)}
+						key={`${item.symbol}-${index}`}
+						role="option"
+						aria-selected={active}
+						id={`stock-search-option-${index}`}
+						className={`flex cursor-pointer items-baseline justify-between gap-3 px-3 py-2 text-sm transition-colors duration-150 ease-out ${
+							active ? "bg-card text-fg" : "text-secondary hover:bg-card hover:text-fg"
+						}`}
+						onClick={() => pick(item.symbol)}
 					>
-						<span>{item.symbol}</span>
-						<span>{item.description}</span>
+						<span className="font-mono font-semibold text-fg">
+							{item.symbol}
+						</span>
+						<span className="min-w-0 truncate text-right">
+							{item.description || "n/a"}
+						</span>
 					</li>
 				);
 			})}

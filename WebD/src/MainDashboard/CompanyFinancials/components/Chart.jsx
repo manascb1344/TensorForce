@@ -1,22 +1,19 @@
-import React, { useContext } from "react";
+import React from "react";
 import { useStateContext } from "../../contexts/ContextProvider";
+import TradingViewEmbed from "../../../components/ui/TradingViewEmbed";
 import StockContext from "../context/StockContext";
-import TradingViewWidget, { Themes } from "react-tradingview-widget";
 
 const Chart = () => {
 	const { currentMode } = useStateContext();
-	const { stockSymbol } = useContext(StockContext);
+	const { stockSymbol } = React.useContext(StockContext);
 
 	return (
-		<div>
-			<TradingViewWidget
-				symbol={stockSymbol}
-				theme={currentMode === "Dark" ? Themes.DARK : Themes.LIGHT}
-				locale="in"
-				height={750}
-				width="full"
-			/>
-		</div>
+		<TradingViewEmbed
+			symbol={stockSymbol}
+			theme={currentMode === "Light" ? "light" : "dark"}
+			height={480}
+			title={`${stockSymbol} chart`}
+		/>
 	);
 };
 

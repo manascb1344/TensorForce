@@ -1,90 +1,104 @@
-import React, { useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
+import React, { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Navbar, Sidebar, ThemeSettings } from "./components";
+import * as api from "../lib/api";
 import {
-	Dashboard,
-	Orders,
-	News,
-	Contribute,
-	SentimentPage,
-	Positions,
-	Profile,
-	Heatmap,
-	Shop,
-} from "./pages";
-import axios from "axios";
-import { useStateContext } from "./contexts/ContextProvider";
-import { API_BASE_URL } from "../config";
-import "./App.css";
-import CompanyFinancials from "./CompanyFinancials/CompanyFinancials";
+	getAccentInk,
+	useStateContext,
+} from "./contexts/ContextProvider";
+import Sidebar from "./components/Sidebar";
+import Navbar from "./components/Navbar";
+import ThemeSettings from "./components/ThemeSettings";
+import Loader from "../components/ui/Loader";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Positions = lazy(() => import("./pages/Positions"));
+const Orders = lazy(() => import("./pages/Orders"));
+const News = lazy(() => import("./pages/News"));
+const Heatmap = lazy(() => import("./pages/Heatmap"));
+const SentimentPage = lazy(() => import("./pages/SentimentPage"));
+const Shop = lazy(() => import("./pages/Shop"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Contribute = lazy(() => import("./pages/Contribute"));
+const CompanyFinancials = lazy(
+	() => import("./CompanyFinancials/CompanyFinancials")
+);
+
+const PageLoader = () => (
+	<div className="flex min-h-[240px] items-center justify-center">
+		<Loader size="lg" />
+	</div>
+);
 
 const Dashv2 = () => {
-	const { activeMenu, themeSettings, currentMode } = useStateContext();
-
+	const { themeSettings, currentColor, currentMode } = useStateContext();
 	const { user, isAuthenticated } = useAuth0();
 
 	useEffect(() => {
-		const sendUserData = async () => {
-			if (isAuthenticated && user) {
-				const userData = {
+		if (!isAuthenticated || !user) return undefined;
+		let cancelled = false;
+
+		const syncUser = async () => {
+			try {
+				await api.authenticate({
 					username: user.name,
 					email: user.email,
-				};
-
-				try {
-					const response = await axios.post(
-						`${API_BASE_URL}/api/authenticate`,
-						userData
-					);
-
-					if (response.status !== 200) {
-						console.error("Error sending user data");
-					}
-				} catch (error) {
+				});
+			} catch (error) {
+				if (!cancelled) {
 					console.error(
 						"Error sending user data:",
-						error.response || error.message || error
+						error?.response || error?.message || error
 					);
 				}
 			}
 		};
 
-		sendUserData();
+		syncUser();
+
+		return () => {
+			cancelled = true;
+		};
 	}, [isAuthenticated, user]);
 
+	const isLight = currentMode === "Light";
+	const accentInk = getAccentInk(currentColor);
+	const themeStyle = {
+		"--accent": currentColor,
+		"--accent-ink": accentInk,
+		"--on-accent": accentInk,
+		"--color-accent": currentColor,
+		"--color-accent-ink": accentInk,
+		"--color-on-accent": accentInk,
+	};
+
 	return (
-			<div className={currentMode === "Dark" ? "dark" : ""}>
-				<div className="flex relative dark:bg-main-dark-bg">
-					{activeMenu ? (
-						<div className="w-72 fixed sidebar dark:bg-secondary-dark-bg bg-white">
-							<Sidebar />
-						</div>
-					) : (
-						<div className="w-0 dark:bg-secondary-dark-bg">
-							<Sidebar />
-						</div>
-					)}
-					<div
-						className={
-							activeMenu
-								? "dark:bg-main-dark-bg bg-main-bg min-h-screen md:ml-72 w-full"
-								: "dark:bg-main-dark-bg bg-main-bg min-h-screen w-full flex-2"
-						}
-					>
-						<div className="fixed md:static bg-main-bg dark:bg-main-dark-bg navber w-full">
-							<Navbar />
-						</div>
-						<div>
-							{themeSettings && <ThemeSettings />}
+		<div className={isLight ? "light" : "dark"} style={themeStyle}>
+			<div className="min-h-screen bg-page text-fg">
+				<Sidebar />
+				<div className="flex min-h-screen min-w-0 flex-col lg:pl-[260px]">
+					<div className="sticky top-0 z-30 w-full border-b border-line bg-page">
+						<Navbar />
+					</div>
+					{themeSettings && <ThemeSettings />}
+					<main className="min-w-0 flex-1">
+						<Suspense fallback={<PageLoader />}>
 							<Routes>
 								<Route path="/" element={<Dashboard />} />
-								<Route path="/dashboard" element={<Dashboard />} />
-								<Route path="/positions" element={<Positions />} />
-								<Route path="/news" element={<News />} />
+								<Route
+									path="/dashboard"
+									element={<Dashboard />}
+								/>
+								<Route
+									path="/positions"
+									element={<Positions />}
+								/>
 								<Route path="/orders" element={<Orders />} />
-
-								<Route path="/profile" element={<Profile />} />
+								<Route path="/news" element={<News />} />
+								<Route
+									path="/heatmap"
+									element={<Heatmap />}
+								/>
 								<Route
 									path="/sentiment"
 									element={<SentimentPage />}
@@ -93,14 +107,30 @@ const Dashv2 = () => {
 									path="/financials"
 									element={<CompanyFinancials />}
 								/>
-								<Route path="/heatmap" element={<Heatmap />} />
 								<Route path="/shop" element={<Shop />} />
-								<Route path="/contribute" element={<Contribute />} />
+								<Route
+									path="/profile"
+									element={<Profile />}
+								/>
+								<Route
+									path="/contribute"
+									element={<Contribute />}
+								/>
+								<Route
+									path="*"
+									element={
+										<Navigate
+											to="/dashboardv2"
+											replace
+										/>
+									}
+								/>
 							</Routes>
-						</div>
-					</div>
+						</Suspense>
+					</main>
 				</div>
 			</div>
+		</div>
 	);
 };
 

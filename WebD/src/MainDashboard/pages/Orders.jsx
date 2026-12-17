@@ -1,100 +1,89 @@
-import React, {
-	useState,
-	useEffect,
-	useCallback,
-	useMemo,
-} from "react";
-import { AgGridReact } from "ag-grid-react";
-import "ag-grid-community/styles/ag-grid.css";
-import "ag-grid-community/styles/ag-theme-quartz.css";
-import { HashLoader } from "react-spinners";
-import { Header } from "../components";
+import React, { useMemo } from "react";
+import * as api from "../../lib/api";
+import { mapOrder } from "../../lib/mappers";
+import { date, time } from "../../lib/format";
+import useApi from "../../hooks/useApi";
+import { DataTable, PageHeader, StateMessage } from "../../components/ui";
 
 const Orders = () => {
-	const [orders, setOrders] = useState([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState(null);
+  const { data, loading, error, retry } = useApi((signal) =>
+    api.getOrders({}, signal)
+  );
 
-	const fetchOrders = useCallback(async () => {
-		try {
-			const response = await fetch(
-				"https://paper-api.alpaca.markets/v2/orders?status=all&limit=100",
-				{
-					method: "GET",
-					headers: {
-						accept: "application/json",
-						"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-						"APCA-API-SECRET-KEY": import.meta.env
-							.VITE_ALPACA_API_SECRET,
-					},
-				}
-			);
-			if (!response.ok) {
-				throw new Error('Failed to fetch orders');
-			}
-			const data = await response.json();
-			setOrders(data);
-			setLoading(false);
-		} catch (error) {
-			console.error("Error fetching orders:", error);
-			setError(error);
-			setLoading(false);
-		}
-	}, []);
+  const rows = useMemo(
+    () => (Array.isArray(data) ? data.map(mapOrder) : []),
+    [data]
+  );
 
-	useEffect(() => {
-		fetchOrders();
-	}, [fetchOrders]);
+  const columns = [
+    { key: "symbol", label: "Symbol", align: "left", sortable: true, filterable: true },
+    { key: "side", label: "Side", align: "left", sortable: true, filterable: true },
+    { key: "type", label: "Type", align: "left", sortable: true, filterable: true },
+    {
+      key: "qty",
+      label: "Quantity",
+      type: "number",
+      align: "right",
+      sortable: true,
+    },
+    {
+      key: "status",
+      label: "Status",
+      type: "status",
+      align: "left",
+      sortable: true,
+      filterable: true,
+    },
+    {
+      key: "createdAt",
+      label: "Created",
+      align: "left",
+      sortable: true,
+      render: (row) =>
+        row.createdAt
+          ? `${date(row.createdAt)} ${time(row.createdAt)}`
+          : "n/a",
+    },
+    {
+      key: "filledAt",
+      label: "Filled",
+      align: "left",
+      sortable: true,
+      render: (row) =>
+        row.filledAt
+          ? `${date(row.filledAt)} ${time(row.filledAt)}`
+          : "n/a",
+    },
+  ];
 
-	const columnDefs = useMemo(
-		() => [
-			{ headerName: "Symbol", field: "symbol", filter: true },
-			{ headerName: "Side", field: "side", filter: true },
-			{ headerName: "Type", field: "type", filter: true },
-			{ headerName: "Quantity", field: "qty", filter: "agNumberColumnFilter" },
-			{ headerName: "Status", field: "status", filter: true },
-			{ headerName: "Created At", field: "created_at", filter: "agDateColumnFilter" },
-			{ headerName: "Filled At", field: "filled_at", filter: "agDateColumnFilter" },
-		],
-		[]
-	);
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Orders"
+        description="Order history from your paper trading account, newest activity first."
+      />
 
-	const defaultColDef = useMemo(() => ({
-		sortable: true,
-		resizable: true,
-	}), []);
+      {loading && <StateMessage state="loading" />}
 
-	return (
-		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg rounded-3xl">
-			<Header title="All Orders" />
-			{loading ? (
-				<div className="flex flex-col items-center justify-center h-64">
-					<HashLoader color="#79E6EA" size={60} />
-					<p className="mt-8 text-white text-2xl font-semibold animate-pulse">
-						Loading...
-					</p>
-				</div>
-			) : error ? (
-				<p className="text-red-500 text-center text-xl">Error: {error.message}</p>
-			) : (
-				<div
-					className="ag-theme-quartz-dark"
-					style={{ height: "70vh", width: "100%" }}
-				>
-					<AgGridReact
-						rowData={orders}
-						columnDefs={columnDefs}
-						defaultColDef={defaultColDef}
-						pagination={true}
-						paginationPageSize={15}
-						animateRows={true}
-						enableCellChangeFlash={true}
-						key={JSON.stringify(columnDefs)}
-					/>
-				</div>
-			)}
-		</div>
-	);
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          title="Could not load orders"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && (
+        <DataTable
+          columns={columns}
+          rows={rows}
+          pageSize={15}
+          emptyMessage="No orders placed yet."
+        />
+      )}
+    </div>
+  );
 };
 
 export default Orders;

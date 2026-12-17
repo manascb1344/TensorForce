@@ -1,10 +1,24 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth0 } from "@auth0/auth0-react";
+import Loader from "./ui/Loader";
 
 export const ProtectedRoute = ({ element }) => {
-	const { user, isAuthenticated } = useAuth0();
+	const { user, isAuthenticated, isLoading } = useAuth0();
+	const location = useLocation();
 
-	return isAuthenticated || user ? element : <Navigate to="/login" />;
+	if (isLoading) {
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-page text-fg">
+				<Loader size="lg" />
+			</div>
+		);
+	}
+
+	if (!isAuthenticated && !user) {
+		return <Navigate to="/login" replace state={{ from: location }} />;
+	}
+
+	return element;
 };
 
 export default ProtectedRoute;

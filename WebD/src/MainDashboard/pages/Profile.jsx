@@ -1,345 +1,203 @@
-import React, { useState, useEffect } from "react";
-
-import Grid from "@mui/material/Grid";
-import Card from "@mui/material/Card";
-import Typography from "@mui/material/Typography";
-import Avatar from "@mui/material/Avatar";
-import Badge from "@mui/material/Badge";
-import Button from "@mui/material/Button";
-
+import React, { useEffect, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { coversvg } from "../../assets";
-import Loading from "../../components/Loading";
-import IconButton from "@mui/material/IconButton";
-import CloseIcon from "@mui/icons-material/Close";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import { API_BASE_URL } from "../../config";
-
-const styles = {
-	details: {
-		padding: "1em",
-		borderTop: "1px solid #e1e1e1",
-	},
-	value: {
-		padding: "1rem 2rem",
-		borderTop: "1px solid #e1e1e1",
-		color: "#899499",
-	},
-	closeButton: {
-		position: "absolute",
-		top: "10px",
-		right: "10px",
-		color: "white",
-	},
-};
+import { toast } from "react-toastify";
+import * as api from "../../lib/api";
+import useApi from "../../hooks/useApi";
+import {
+  Button,
+  Card,
+  Field,
+  PageHeader,
+  StateMessage,
+} from "../../components/ui";
 
 const Profile = () => {
-	const { user, isLoading } = useAuth0();
-	const [showUpdateForm, setShowUpdateForm] = useState(false);
-	const [apiKey, setApiKey] = useState(null);
-	const [apiSecret, setApiSecret] = useState(null);
+  const { user } = useAuth0();
+  const email = user?.email;
 
-	useEffect(() => {
-		const fetchUserKeys = async () => {
-			if (!isLoading && user && user.email) {
-				try {
-					const response = await fetch(
-						`${API_BASE_URL}/api/keys/${encodeURIComponent(user.email)}`
-					);
-					const data = await response.json();
-					if (data.success) {
-						setApiKey(data.apiKey || null);
-						setApiSecret(data.apiSecretKey || null);
-					} else {
-						console.error(
-							"Failed to fetch user keys:",
-							data.message
-						);
-					}
-				} catch (error) {
-					console.error("Error fetching user keys:", error);
-				}
-			}
-		};
+  const fetcher = (signal) =>
+    email ? api.getKeys(email, signal) : Promise.resolve(null);
+  const { data, loading, error, retry } = useApi(fetcher, [email]);
 
-		fetchUserKeys();
-	}, [isLoading, user]);
+  const [showForm, setShowForm] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
+  const [draftKey, setDraftKey] = useState("");
+  const [draftSecret, setDraftSecret] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
 
-	const handleUpdateButtonClick = () => {
-		setShowUpdateForm(true);
-	};
+  const storedKey = data?.apiKey ?? null;
+  const storedSecret = data?.apiSecretKey ?? null;
 
-	const handleCloseForm = () => {
-		setShowUpdateForm(false);
-	};
+  useEffect(() => {
+    setDraftKey(storedKey ?? "");
+    setDraftSecret(storedSecret ?? "");
+  }, [storedKey, storedSecret]);
 
-	const handleSaveChanges = async () => {
-		try {
-			const response = await fetch(`${API_BASE_URL}/api/updateKeys`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					email: user.email,
-					apiKey,
-					apiSecretKey: apiSecret,
-				}),
-			});
-			if (!response.ok) {
-				throw new Error("Failed to update keys");
-			}
-			toast.success("Changes saved successfully!");
-			setShowUpdateForm(false);
-		} catch (error) {
-			console.error("Error updating keys:", error);
-			toast.error("An error occurred while saving changes.");
-		}
-	};
+  const openForm = () => {
+    setDraftKey(storedKey ?? "");
+    setDraftSecret(storedSecret ?? "");
+    setSaveError(null);
+    setShowForm(true);
+  };
 
-	if (isLoading || !user) {
-		return <Loading />;
-	}
+  const handleSave = async (event) => {
+    event.preventDefault();
+    if (!email) {
+      setSaveError("Sign in before updating credentials.");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.updateKeys({
+        email,
+        apiKey: draftKey.trim() || null,
+        apiSecretKey: draftSecret.trim() || null,
+      });
+      toast.success("Credentials updated.");
+      setShowForm(false);
+      retry();
+    } catch (err) {
+      setSaveError(
+        err?.message || "Could not save credentials. Try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
-	return (
-		<div
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				minHeight: "100vh",
-				alignItems: "center",
-			}}
-		>
-			<ToastContainer />
-			<img
-				alt="avatar"
-				src={coversvg}
-				style={{
-					filter:
-						"invert(11%) sepia(9%) saturate(2458%) hue-rotate(172deg) brightness(98%) contrast(89%)",
-					width: "100%",
-					height: "35vh",
-					objectFit: "cover",
-					objectPosition: "50% 50%",
-				}}
-			/>
-			<Grid
-				container
-				direction={{ xs: "column", md: "row" }}
-				spacing={4}
-				justifyContent="center"
-				alignItems="center"
-				style={{
-					position: "relative",
-					marginTop: "-30vh",
-				}}
-			>
-				<Grid
-					item
-					xs={12}
-					md={6}
-					justifyContent="center"
-					alignItems="center"
-				>
-					<Card
-						variant="outlined"
-						sx={{ borderColor: "white", borderRadius: "10px" }}
-					>
-						<Grid
-							container
-							direction="column"
-							alignItems="center"
-							style={{
-								color: "white",
-								backgroundColor: "#20232a",
-								borderRadius: "10px",
-							}}
-						>
-							<Grid
-								item
-								sx={{ p: "1.5rem 0rem", textAlign: "center" }}
-							>
-								<Badge
-									overlap="circular"
-									anchorOrigin={{
-										vertical: "bottom",
-										horizontal: "left",
-									}}
-								>
-									<Avatar
-										sx={{ width: 100, height: 100, mb: 1.5 }}
-										src={user.picture}
-										referrerPolicy="no-referrer"
-									/>
-								</Badge>
-								<Typography variant="h6">{user.name}</Typography>
-								<Typography color="white">Client</Typography>
-							</Grid>
-							<Grid container>
-								<Grid item xs={6}>
-									<Typography style={styles.details}>
-										Email
-									</Typography>
-									<Typography style={styles.details}>
-										API KEY
-									</Typography>
-									<Typography style={styles.details}>
-										API SECRET
-									</Typography>
-								</Grid>
-								<Grid item xs={6} sx={{ textAlign: "end" }}>
-									<Typography style={styles.value}>
-										{user.email}
-									</Typography>
-									<Typography style={styles.value}>
-										{apiKey === null ? "null" : apiKey}
-									</Typography>
-									<Typography style={styles.value}>
-										{apiSecret === null ? "null" : apiSecret}
-									</Typography>
-								</Grid>
-							</Grid>
-							<Grid
-								item
-								style={styles.details}
-								sx={{ width: "100%" }}
-							>
-								<Button
-									variant="contained"
-									onClick={handleUpdateButtonClick}
-									sx={{
-										width: "100%",
-										p: 1,
-										my: 2,
-										backgroundColor: "#00c9d7",
-										borderRadius: "10px",
-									}}
-								>
-									Update Profile
-								</Button>
-							</Grid>
-						</Grid>
-					</Card>
-				</Grid>
+  const initials = (user?.name ?? "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
 
-				{showUpdateForm && (
-					<Grid
-						item
-						xs={12}
-						md={4}
-						justifyContent="center"
-						alignItems="center"
-					>
-						<Card
-							variant="outlined"
-							sx={{
-								borderColor: "white",
-								borderRadius: "10px",
-								position: "relative",
-							}}
-						>
-							<IconButton
-								aria-label="close"
-								sx={styles.closeButton}
-								onClick={handleCloseForm}
-							>
-								<CloseIcon />
-							</IconButton>
-							<Grid
-								container
-								direction="column"
-								alignItems="center"
-								style={{
-									color: "white",
-									backgroundColor: "#20232a",
-									padding: "1em",
-									borderRadius: "10px",
-								}}
-							>
-								<Typography
-									variant="h6"
-									style={{ marginBottom: "1em" }}
-								>
-									Update Profile
-								</Typography>
-								<label
-									htmlFor="apiKey"
-									style={{
-										marginBottom: "0.5em",
-										textAlign: "left",
-										width: "100%",
-									}}
-								>
-									API Key
-								</label>
-								<input
-									id="apiKey"
-									type="text"
-									style={{
-										backgroundColor: "#20232a",
-										color: "white",
-										marginBottom: "1em",
-										width: "100%",
-										padding: "0.5em",
-										borderRadius: "5px",
-										border: "1px solid #ffffff",
-										boxSizing: "border-box",
-									}}
-									value={apiKey === null ? "null" : apiKey}
-									onChange={(e) => setApiKey(e.target.value)}
-								/>
-								<label
-									htmlFor="apiSecret"
-									style={{
-										marginBottom: "0.5em",
-										textAlign: "left",
-										width: "100%",
-									}}
-								>
-									API Secret
-								</label>
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Profile"
+        description="Your account details and Alpaca API credentials."
+      />
 
-								<input
-									id="apiSecret"
-									type="password"
-									style={{
-										backgroundColor: "#20232a",
-										color: "white",
-										marginBottom: "1em",
-										width: "100%",
-										padding: "0.5em",
-										borderRadius: "5px",
-										border: "1px solid #ffffff",
-										boxSizing: "border-box",
-									}}
-									value={apiSecret === null ? "null" : apiSecret}
-									onChange={(e) => setApiSecret(e.target.value)}
-								/>
-								<Grid
-									item
-									xs={12}
-									style={{ width: "85%", marginBottom: "1em" }}
-								>
-									<button
-										style={{
-											color: "white",
-											backgroundColor: "#00c9d7",
-											borderRadius: "10px",
-											width: "100%",
-											padding: "0.5em",
-											border: "none",
-										}}
-										onClick={handleSaveChanges}
-									>
-										Save Changes
-									</button>
-								</Grid>
-							</Grid>
-						</Card>
-					</Grid>
-				)}
-			</Grid>
-		</div>
-	);
+      <Card className="flex flex-wrap items-center gap-4 p-5">
+        {user?.picture ? (
+          <img
+            src={user.picture}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-14 w-14 rounded-full border border-line object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-raised text-base font-medium text-secondary"
+          >
+            {initials}
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-base font-semibold text-fg">
+            {user?.name ?? "Not signed in"}
+          </p>
+          <p className="truncate text-sm text-secondary">
+            {email ?? "Sign in to manage your credentials."}
+          </p>
+        </div>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-fg">
+            Alpaca credentials
+          </h2>
+          <Button variant="secondary" onClick={openForm}>
+            Update credentials
+          </Button>
+        </div>
+
+        {loading && <StateMessage state="loading" />}
+
+        {!loading && error && (
+          <StateMessage
+            state="error"
+            message={error.message}
+            onRetry={retry}
+          />
+        )}
+
+        {!loading && !error && (
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-sm text-muted">API key</dt>
+              <dd className="num mt-1 truncate text-sm text-fg">
+                {storedKey || "Not set"}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-sm text-muted">API secret</dt>
+              <dd className="num mt-1 truncate text-sm text-fg">
+                {storedSecret
+                  ? showSecret
+                    ? storedSecret
+                    : "*".repeat(Math.min(storedSecret.length, 16))
+                  : "Not set"}
+              </dd>
+              {storedSecret && (
+                <button
+                  type="button"
+                  onClick={() => setShowSecret((shown) => !shown)}
+                  className="mt-1 text-xs text-secondary underline-offset-2 hover:text-fg hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  {showSecret ? "Hide" : "Show"}
+                </button>
+              )}
+            </div>
+          </dl>
+        )}
+
+        {showForm && (
+          <form
+            onSubmit={handleSave}
+            className="flex flex-col gap-3 border-t border-line pt-4"
+            noValidate
+          >
+            <Field
+              label="API key"
+              htmlFor="profile-api-key"
+              value={draftKey}
+              onChange={(event) => setDraftKey(event.target.value)}
+            />
+            <Field
+              label="API secret"
+              htmlFor="profile-api-secret"
+              type="password"
+              value={draftSecret}
+              onChange={(event) => setDraftSecret(event.target.value)}
+            />
+            {saveError && (
+              <p role="alert" className="text-sm text-negative">
+                {saveError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" loading={saving} disabled={saving}>
+                Save credentials
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setShowForm(false)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
 };
 
 export default Profile;

@@ -1,194 +1,167 @@
-import React, { useState, useEffect, useRef } from "react";
-import { AgGridReact } from "ag-grid-react";
-import { FaSearch } from "react-icons/fa";
-import "ag-grid-community/styles/ag-grid.css";
-import "ag-grid-community/styles/ag-theme-quartz.css";
+import React, { useState } from "react";
+import { toast } from "react-toastify";
+import * as api from "../../lib/api";
+import { normalizeSentiment } from "../../lib/mappers";
+import useApi from "../../hooks/useApi";
+import {
+  Button,
+  DataTable,
+  Field,
+  PageHeader,
+  StateMessage,
+} from "../../components/ui";
 
-const FMP_API_KEY = import.meta.env.VITE_FMP_API_KEY || "";
+const BASE_SYMBOLS = [
+  "AAPL",
+  "TSLA",
+  "GOOGL",
+  "MSFT",
+  "AMZN",
+  "GME",
+  "META",
+  "NFLX",
+  "NVDA",
+  "NKE",
+];
+
+const sentimentLabel = (score) => {
+  if (score === null) return "n/a";
+  if (score < 0.4) return "Bearish";
+  if (score > 0.75) return "Bullish";
+  return "Neutral";
+};
+
+const fetchSentimentRows = (symbols, signal) =>
+  Promise.all(
+    symbols.map(async (symbol) => {
+      try {
+        const result = await api.fmpSentiment(symbol, signal);
+        const score = normalizeSentiment(
+          Array.isArray(result) ? result[0]?.stocktwitsSentiment : null
+        );
+        return { id: symbol, symbol, score };
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+        return { id: symbol, symbol, score: null };
+      }
+    })
+  );
 
 const SentimentPage = () => {
-	const [rowData, setRowData] = useState([]);
-	const [searchQuery, setSearchQuery] = useState("");
-	const gridApi = useRef(null);
+  const { data, loading, error, retry, setData } = useApi(
+    (signal) => fetchSentimentRows(BASE_SYMBOLS, signal),
+    []
+  );
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
 
-	useEffect(() => {
-		fetchSentiments();
-	}, []);
+  const rows = Array.isArray(data) ? data : [];
 
-	const stockSymbols = [
-		"AAPL",
-		"TSLA",
-		"GOOGL",
-		"MSFT",
-		"AMZN",
-		"GME",
-		"META",
-		"NFLX",
-		"NVDA",
-		"NKE",
-	];
+  const handleAddSymbol = async (event) => {
+    event.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      toast.error("Enter a symbol or company name to search.");
+      return;
+    }
+    setSearching(true);
+    try {
+      const results = await api.fmpSearch(trimmed);
+      const found = (Array.isArray(results) ? results : [])
+        .map((item) => item?.symbol)
+        .filter((symbol) => typeof symbol === "string" && symbol.trim());
+      if (found.length === 0) {
+        toast.error(`No symbols found for "${trimmed}".`);
+        return;
+      }
+      const existing = new Set(rows.map((row) => row.symbol));
+      const fresh = found.filter((symbol) => !existing.has(symbol));
+      if (fresh.length === 0) {
+        toast.error("That symbol is already in the list.");
+        return;
+      }
+      const added = await fetchSentimentRows(fresh, undefined);
+      setData((prev) => [...(Array.isArray(prev) ? prev : []), ...added]);
+      setQuery("");
+    } catch (err) {
+      toast.error(err?.message || "Symbol search failed. Try again.");
+    } finally {
+      setSearching(false);
+    }
+  };
 
-	const fetchSentiments = async () => {
-		try {
-			const promises = stockSymbols.map(async (symbol) => {
-				const response = await fetch(
-					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=${FMP_API_KEY}`
-				);
-				const data = await response.json();
-				return { symbol: symbol, sentimentData: data[0] };
-			});
+  const scoreLabel = (row) => sentimentLabel(row.score);
 
-			const results = await Promise.all(promises);
-			setRowData(results);
-		} catch (error) {
-			console.error("Error fetching sentiments:", error);
-		}
-	};
+  const columns = [
+    { key: "symbol", label: "Symbol", align: "left", sortable: true },
+    {
+      key: "score",
+      label: "Score",
+      align: "right",
+      sortable: true,
+      render: (row) =>
+        row.score === null ? "n/a" : row.score.toFixed(2),
+    },
+    {
+      key: "sentiment",
+      label: "Sentiment",
+      align: "left",
+      render: (row) => scoreLabel(row),
+    },
+  ];
 
-	const getSentimentType = (sentiment) => {
-		if (typeof sentiment === "undefined") {
-			return "N/A";
-		} else if (sentiment < 0.4) {
-			return "📉 Bearish";
-		} else if (sentiment > 0.75) {
-			return "📈 Bullish";
-		} else {
-			return "⚖️ Neutral";
-		}
-	};
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Sentiment"
+        description="Social sentiment scores for tracked symbols from StockTwits data."
+      />
 
-	const resizeColumnsToFit = () => {
-		if (gridApi.current) {
-			gridApi.current.sizeColumnsToFit();
-		}
-	};
+      <form
+        onSubmit={handleAddSymbol}
+        className="flex flex-wrap items-start gap-3"
+        noValidate
+      >
+        <Field
+          label="Add a symbol"
+          htmlFor="sentiment-search"
+          className="w-full max-w-xs"
+          error={undefined}
+        >
+          <input
+            id="sentiment-search"
+            className="h-10 w-full rounded-md border border-line bg-deep px-3 text-fg placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            type="text"
+            placeholder="e.g. AMD or Apple"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </Field>
+        <Button type="submit" loading={searching} disabled={searching}>
+          Add symbol
+        </Button>
+      </form>
 
-	const onGridReady = (params) => {
-		gridApi.current = params.api;
-		resizeColumnsToFit();
-	};
+      {loading && <StateMessage state="loading" />}
 
-	const columns = [
-		{
-			headerName: "Stock Name",
-			field: "symbol",
-			flex: 1,
-			cellStyle: { textAlign: "center" },
-		},
-		{
-			headerName: "Sentiment Score",
-			field: "sentimentData.stocktwitsSentiment",
-			flex: 1,
-			cellStyle: { textAlign: "center" },
-		},
-		{
-			headerName: "Sentiment",
-			valueFormatter: ({ data }) =>
-				getSentimentType(data.sentimentData.stocktwitsSentiment),
-			flex: 1,
-			cellStyle: { textAlign: "center" },
-		},
-	];
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
 
-	const handleSearchChange = (event) => {
-		setSearchQuery(event.target.value);
-	};
-
-	const handleSearch = async () => {
-		try {
-			const response = await fetch(
-				`https://financialmodelingprep.com/api/v3/search?query=${searchQuery}&limit=1&exchange=NYSE&apikey=${FMP_API_KEY}`
-			);
-			const data = await response.json();
-
-			const selectedSymbols = data.map((item) => item.symbol);
-			const updatedRowData = [
-				...rowData,
-				...selectedSymbols.map((symbol) => ({
-					symbol,
-					sentimentData: {},
-				})),
-			];
-
-			localStorage.setItem(
-				"addedStocks",
-				JSON.stringify(updatedRowData)
-			);
-
-			const newSymbols = selectedSymbols.filter(
-				(symbol) => !rowData.find((item) => item.symbol === symbol)
-			);
-			const promises = newSymbols.map(async (symbol) => {
-				const response = await fetch(
-					`https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=${symbol}&page=0&apikey=${FMP_API_KEY}`
-				);
-				const data = await response.json();
-				return { symbol: symbol, sentimentData: data[0] };
-			});
-
-			const results = await Promise.all(promises);
-			setRowData((prevData) => [...prevData, ...results]);
-		} catch (error) {
-			console.error("Error fetching symbols:", error);
-		}
-	};
-
-	return (
-		<div
-			className="centered-container"
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				alignItems: "center",
-				height: "100vh",
-				paddingBottom: "5em",
-			}}
-		>
-			<h1 className="text-white text-4xl font-bold font-poppins p-8">
-				Stock Sentiments
-			</h1>
-			<div style={{ display: "flex", justifyContent: "flex-end" }}>
-				<input
-					type="text"
-					className="bg-secondary-dark-bg p-2 m-4 rounded-lg"
-					placeholder="Search symbols..."
-					value={searchQuery}
-					onChange={handleSearchChange}
-					style={{
-						marginRight: "0.5em",
-						border: "1px solid #ffffff",
-						borderRadius: "10px",
-						padding: "10px",
-						cursor: "pointer",
-						outline: "none",
-						color: "white",
-					}}
-				/>
-				<button
-					onClick={handleSearch}
-					style={{
-						background: "none",
-						border: "none",
-						cursor: "pointer",
-						outline: "none",
-					}}
-				>
-					<FaSearch size={20} color="#ffffff" />
-				</button>
-			</div>
-			<style>{`.ag-header-cell-label { justify-content: center; }`}</style>
-			<div
-				className="ag-theme-quartz-dark"
-				style={{ width: "70%", flex: "1" }}
-			>
-				<AgGridReact
-					rowData={rowData}
-					columnDefs={columns}
-					onGridReady={onGridReady}
-				/>
-			</div>
-		</div>
-	);
+      {!loading && !error && (
+        <DataTable
+          columns={columns}
+          rows={rows}
+          pageSize={15}
+          emptyMessage="No sentiment rows available."
+        />
+      )}
+    </div>
+  );
 };
 
 export default SentimentPage;

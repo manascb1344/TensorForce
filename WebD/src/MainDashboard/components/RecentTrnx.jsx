@@ -1,101 +1,74 @@
-import React, { useState, useEffect } from "react";
-import { useStateContext } from "../contexts/ContextProvider";
-import { useNavigate } from "react-router-dom";
+import React from "react";
+import { Link } from "react-router-dom";
+import { useApi } from "../../hooks/useApi";
+import * as api from "../../lib/api";
+import { mapActivity } from "../../lib/mappers";
+import { currency } from "../../lib/format";
+import { Card, StateMessage } from "../../components/ui";
 
 const RecentTrnx = () => {
-	const { currentColor } = useStateContext();
-	const [recentTransactions, setRecentTransactions] = useState([]);
-	const [loading, setLoading] = useState(true);
-	const navigate = useNavigate();
+	const activitiesApi = useApi(api.getActivities, []);
 
-	useEffect(() => {
-		const fetchData = async () => {
-			try {
-				const apiUrl =
-					"https://paper-api.alpaca.markets/v2/account/activities";
-				const apiKeyId = import.meta.env.VITE_ALPACA_API_KEY;
-				const apiSecretKey = import.meta.env.VITE_ALPACA_API_SECRET;
-
-				const options = {
-					method: "GET",
-					headers: {
-						accept: "application/json",
-						"APCA-API-KEY-ID": apiKeyId,
-						"APCA-API-SECRET-KEY": apiSecretKey,
-					},
-				};
-
-				const response = await fetch(apiUrl, options);
-				if (!response.ok) {
-					throw new Error("Failed to fetch recent transactions");
-				}
-				const data = await response.json();
-				setRecentTransactions(data.slice(0, 5));
-			} catch (error) {
-				console.error("Error fetching recent transactions:", error);
-			} finally {
-				setLoading(false);
-			}
-		};
-
-		fetchData();
-	}, []);
-
-	const handleAllOrdersClick = () => {
-		navigate("/dashboardv2/orders");
-	};
+	const rows = (mapActivity(activitiesApi.data) || []).slice(0, 5);
 
 	return (
-		<div className="bg-white text-gray-900 dark:bg-secondary-dark-bg dark:text-gray-200 p-6 rounded-2xl">
-			<div className="flex justify-between items-center gap-2">
-				<p className="text-xl font-semibold">Recent Transactions</p>
-				<button
-					type="button"
-					style={{ color: currentColor }}
-					className="text-sm hover:underline"
-					onClick={handleAllOrdersClick}
+		<Card className="min-w-0 p-4">
+			<div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+				<h2 className="text-lg font-semibold text-fg">Recent transactions</h2>
+				<Link
+					to="/dashboardv2/orders"
+					className="rounded text-sm text-accent underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
-					All Orders
-				</button>
+					All orders
+				</Link>
 			</div>
-			{loading ? (
-				<p>Loading...</p>
-			) : recentTransactions.length > 0 ? (
-				<div className="mt-10 w-72 md:w-400">
-					{recentTransactions.map(
-						({ id, symbol, side, qty, price }) => (
-							<div key={id} className="flex justify-between mt-4">
-								<div className="flex gap-4">
-									<button
-										type="button"
-										className="text-2xl rounded-lg p-4 hover:drop-shadow-xl"
-									>
-										{symbol}
-									</button>
-									<div>
-										<p className="text-md font-semibold">
-											Order: {side}
-										</p>
-										<p className="text-sm text-gray-400">
-											Quantity: {qty}
-										</p>
-									</div>
-								</div>
-								<p
-									className={
-										side === "buy" ? "text-green-600" : "text-red-600"
-									}
-								>
-									{price ? `$${price}` : ""}
-								</p>
-							</div>
-						)
-					)}
-				</div>
+
+			{activitiesApi.loading ? (
+				<StateMessage
+					state="loading"
+					title="Loading transactions"
+					className="mt-4"
+				/>
+			) : activitiesApi.error ? (
+				<StateMessage
+					state="error"
+					title="Could not load transactions"
+					message={activitiesApi.error.message}
+					onRetry={activitiesApi.retry}
+					className="mt-4"
+				/>
+			) : rows.length === 0 ? (
+				<StateMessage
+					state="empty"
+					title="No recent transactions"
+					message="Filled orders will show up here."
+					className="mt-4"
+				/>
 			) : (
-				<p>No recent transactions available</p>
+				<ul className="mt-3 divide-y divide-line">
+					{rows.map((row) => (
+						<li
+							key={row.id}
+							className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
+						>
+							<span className="num font-semibold text-fg">
+								{row.symbol || "n/a"}
+							</span>
+							<span
+								className={`text-sm font-medium capitalize ${
+									row.side === "buy" ? "text-positive" : "text-negative"
+								}`}
+							>
+								{row.side || "n/a"}
+							</span>
+							<span className="num text-sm text-secondary">
+								{row.qty} at {currency(row.price)}
+							</span>
+						</li>
+					))}
+				</ul>
 			)}
-		</div>
+		</Card>
 	);
 };
 
