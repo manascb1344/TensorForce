@@ -52,9 +52,10 @@ export const createUserDetailsModel = (uri, options = {}) => {
 };
 
 export const getNextUserId = async (UserDetails) => {
-	const result = await UserDetails.find()
+	const result = await UserDetails.find({}, { "user.user_id": 1 })
 		.sort({ "user.user_id": -1 })
-		.limit(1);
+		.limit(1)
+		.lean();
 
 	if (
 		result &&
@@ -68,22 +69,33 @@ export const getNextUserId = async (UserDetails) => {
 };
 
 export const generateUserIdAndSaveUser = async (UserDetails, userData = {}) => {
-	const user_id = await getNextUserId(UserDetails);
-	// Only accept known profile fields; never let the request override user_id or balance.
-	const newUser = {
-		user_id,
-		balance: 0,
-		username: userData.username,
-		email: userData.email,
-		apiKey: userData.apiKey,
-		apiSecretKey: userData.apiSecretKey,
-	};
+	let attempts = 0;
+	for (;;) {
+		const user_id = await getNextUserId(UserDetails);
+		// Only accept known profile fields; never let the request override user_id or balance.
+		const newUser = {
+			user_id,
+			balance: 0,
+			username: userData.username,
+			email: userData.email,
+			apiKey: userData.apiKey,
+			apiSecretKey: userData.apiSecretKey,
+		};
 
-	if (!newUser.username) {
-		newUser.username = `user${user_id}`;
+		if (!newUser.username) {
+			newUser.username = `user${user_id}`;
+		}
+
+		try {
+			const createdUser = await UserDetails.create({ user: newUser });
+			console.log("User created:", createdUser?.user?.[0]?.user_id ?? user_id);
+			return createdUser;
+		} catch (error) {
+			if (error?.code === 11000 && attempts < 3) {
+				attempts += 1;
+				continue;
+			}
+			throw error;
+		}
 	}
-
-	const createdUser = await UserDetails.create({ user: newUser });
-	console.log("User created:", createdUser.user?.[0]?.user_id ?? user_id);
-	return createdUser;
 };

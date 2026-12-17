@@ -219,7 +219,7 @@ export function createApp({
 				query["user.apiSecretKey"] = apiSecretKey;
 			}
 
-			const existingUser = await UserDetails.findOne(query);
+			const existingUser = await UserDetails.findOne(query, { _id: 1 });
 			if (existingUser) {
 				return res.json({
 					success: true,
@@ -268,15 +268,31 @@ export function createApp({
 				return res.status(400).json({ error: "Missing required fields." });
 			}
 
-			const modelCount = await ModelDetails.countDocuments({});
-			const newModel = new ModelDetails({
-				model_id: modelCount + 1,
-				model_name,
-				description,
-				performance_metrics,
-				price,
-			});
-			await newModel.save();
+			const maxModel = await ModelDetails.findOne({}, { model_id: 1 })
+				.sort({ model_id: -1 })
+				.lean();
+			let nextModelId = (Number(maxModel?.model_id) || 0) + 1;
+			let attempts = 0;
+			for (;;) {
+				try {
+					const newModel = new ModelDetails({
+						model_id: nextModelId,
+						model_name,
+						description,
+						performance_metrics,
+						price,
+					});
+					await newModel.save();
+					break;
+				} catch (error) {
+					if (error?.code === 11000 && attempts < 3) {
+						attempts += 1;
+						nextModelId += 1;
+						continue;
+					}
+					throw error;
+				}
+			}
 			modelsCache.delete("models:all");
 			return res.status(201).json({ message: "Model added successfully." });
 		} catch (error) {
@@ -297,13 +313,14 @@ export function createApp({
 				return res.status(400).json({ error: "Invalid model id." });
 			}
 
-			const model = await ModelDetails.findOne({ model_id: Number(model_id) });
+			const model = await ModelDetails.findOneAndUpdate(
+				{ model_id: Number(model_id) },
+				{ $push: { buyers: { apiKey, apiSecretKey } } },
+				{ new: true }
+			);
 			if (!model) {
 				return res.status(404).json({ error: "Model not found." });
 			}
-
-			model.buyers.push({ apiKey, apiSecretKey });
-			await model.save();
 			return res.status(200).json({ message: "Buyer added successfully." });
 		} catch (error) {
 			logRouteError(req, "Error adding buyer", error);
@@ -318,12 +335,14 @@ export function createApp({
 			if (!Number.isInteger(userId)) {
 				return res.status(400).json({ error: "Invalid user id" });
 			}
-			const user = await UserDetails.findOne({ "user.user_id": userId });
-			if (!user) {
+			const result = await UserDetails.updateOne(
+				{ "user.user_id": userId },
+				{ $push: { transactions: req.body || {} } },
+				{ runValidators: true }
+			);
+			if (!result || result.matchedCount === 0) {
 				return res.status(404).json({ error: "User not found" });
 			}
-			user.transactions.push(req.body || {});
-			await user.save();
 			return res.json({ message: "Transaction added successfully" });
 		} catch (error) {
 			logRouteError(req, "Error adding transaction", error);
@@ -338,13 +357,19 @@ export function createApp({
 			if (!email || !apiKey || !apiSecretKey) {
 				return res.status(400).json({ message: "Missing required fields" });
 			}
-			const existingUser = await UserDetails.findOne({ "user.email": email });
-			if (!existingUser || !existingUser.user?.[0]) {
+			const result = await UserDetails.updateOne(
+				{ "user.email": email },
+				{
+					$set: {
+						"user.$.apiKey": apiKey,
+						"user.$.apiSecretKey": apiSecretKey,
+					},
+				},
+				{ runValidators: true }
+			);
+			if (!result || result.matchedCount === 0) {
 				return res.status(404).json({ message: "User not found" });
 			}
-			existingUser.user[0].apiKey = apiKey;
-			existingUser.user[0].apiSecretKey = apiSecretKey;
-			await existingUser.save();
 			return res.json({ message: "API Key and Secret Key updated successfully" });
 		} catch (error) {
 			logRouteError(req, "Error updating keys", error);
@@ -356,7 +381,10 @@ export function createApp({
 		if (!UserDetails) return dbUnavailable(res, "Customers");
 		try {
 			const { email } = req.params;
-			const user = await UserDetails.findOne({ "user.email": email });
+			const user = await UserDetails.findOne(
+				{ "user.email": email },
+				{ "user.apiKey": 1, "user.apiSecretKey": 1 }
+			);
 			if (!user || !user.user?.[0]) {
 				return res
 					.status(404)
@@ -375,9 +403,10 @@ export function createApp({
 	app.get("/api/models/buyers/:model_id", async (req, res) => {
 		if (!ModelDetails) return dbUnavailable(res, "Models");
 		try {
-			const model = await ModelDetails.findOne({
-				model_id: Number(req.params.model_id),
-			});
+			const model = await ModelDetails.findOne(
+				{ model_id: Number(req.params.model_id) },
+				{ "buyers.apiKey": 1 }
+			);
 			if (!model) {
 				return res.status(404).json({ message: "Model not found" });
 			}
