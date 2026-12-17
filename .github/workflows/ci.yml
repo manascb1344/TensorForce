@@ -27,7 +27,7 @@ jobs:
           cache: yarn
           cache-dependency-path: WebD/yarn.lock
       - name: Enable Yarn 1
-        run: corepack prepare yarn@1.22.22 --activate
+        run: corepack enable && corepack prepare yarn@1.22.22 --activate
       - run: yarn install --frozen-lockfile
       - run: yarn lint
       - run: yarn test
