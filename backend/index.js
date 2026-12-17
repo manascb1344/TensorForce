@@ -9,7 +9,7 @@ const rootEnvPath = path.resolve(
 );
 loadEnv({ path: rootEnvPath });
 
-const { getConfig } = await import("./config.js");
+const { getConfig, validateConfig } = await import("./config.js");
 const { connectDatabases } = await import("./db.js");
 const { createApp } = await import("./app.js");
 const { createLogger } = await import("./src/utils/logger.js");
@@ -17,6 +17,7 @@ const { createMetrics } = await import("./src/utils/metrics.js");
 const { createShutdown } = await import("./src/utils/shutdown.js");
 
 const config = getConfig();
+validateConfig(config);
 const logger = createLogger({
 	level: config.logLevel,
 	service: "tensorforce-backend",
