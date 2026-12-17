@@ -1,291 +1,274 @@
-import React, { useState, useEffect } from "react";
-import styled from "styled-components";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { toast, ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { useApi } from "../../hooks/useApi";
+import * as api from "../../lib/api";
+import { currency } from "../../lib/format";
+import {
+	Button,
+	Field,
+	controlClasses,
+} from "../../components/ui";
 
-const Container = styled.div`
-	margin: 0 auto;
-	padding: 20px;
-	border-radius: 16px;
-`;
+const SIDES = [
+	{ value: "buy", label: "Buy" },
+	{ value: "sell", label: "Sell" },
+];
 
-const Title = styled.h1`
-	text-align: center;
-	margin-bottom: 20px;
-`;
+const ORDER_TYPES = [
+	{ value: "market", label: "Market" },
+	{ value: "limit", label: "Limit" },
+];
 
-const InputWrapper = styled.div`
-	margin-bottom: 15px;
-	display: flex;
-	align-items: center;
-`;
+const TIF_OPTIONS = [
+	{ value: "day", label: "Day" },
+	{ value: "gtc", label: "Good till canceled" },
+];
 
-const Label = styled.label`
-	flex: 1;
-	margin-right: 10px;
-`;
+const parsePositiveInt = (value) => {
+	const trimmed = String(value ?? "").trim();
+	if (!/^\d+$/.test(trimmed)) return null;
+	const parsed = Number.parseInt(trimmed, 10);
+	return parsed >= 1 ? parsed : null;
+};
 
-const InputField = styled.input`
-	flex: 2;
-	width: calc(100% - 10px);
-	padding: 8px;
-	border-radius: 4px;
-	background-color: #33373e;
-	color: white;
-	border-color: white;
-	border: 1px solid #ccc;
-`;
-
-const SelectField = styled.select`
-	width: 66%;
-	padding: 8px;
-	border-radius: 4px;
-	background-color: #33373e;
-	color: white;
-	border: 1px solid #ccc;
-`;
-
-const SubmitButton = styled.button`
-	color: white;
-	padding: 10px 20px;
-	font-size: 18px;
-	width: 100%;
-	cursor: pointer;
-	margin-top: 10px;
-	margin-bottom: 10px;
-	border-radius: 10px;
-`;
+const parsePositiveNumber = (value) => {
+	const trimmed = String(value ?? "").trim();
+	if (!trimmed) return null;
+	const parsed = Number(trimmed);
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
 
 const QuickTrade = () => {
-	const [isBuy, setIsBuy] = useState(true);
+	const [side, setSide] = useState("buy");
 	const [symbol, setSymbol] = useState("");
-	const [marketPrice, setMarketPrice] = useState(0);
 	const [orderType, setOrderType] = useState("market");
-	const [quantity, setQuantity] = useState(1);
-	const [estimatedCost, setEstimatedCost] = useState(0);
+	const [limitPrice, setLimitPrice] = useState("");
+	const [quantity, setQuantity] = useState("1");
 	const [timeInForce, setTimeInForce] = useState("day");
-	const [alignment, setAlignment] = useState("buy");
-	const [limitPrice, setLimitPrice] = useState(0);
+	const [pending, setPending] = useState(false);
+	const [touched, setTouched] = useState({});
+	const [submitted, setSubmitted] = useState(false);
+
+	const trimmedSymbol = symbol.trim().toUpperCase();
+	const qty = parsePositiveInt(quantity);
+	const limit = parsePositiveNumber(limitPrice);
+
+	const [bar, setBar] = useState(null);
 
 	useEffect(() => {
-		let fetchMarketPrice = null;
-		if (symbol) {
-			const options = {
-				method: "GET",
-				headers: {
-					accept: "application/json",
-					"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-					"APCA-API-SECRET-KEY": import.meta.env
-						.VITE_ALPACA_API_SECRET,
-				},
-			};
-
-			fetchMarketPrice = async () => {
-				try {
-					const response = await fetch(
-						`https://data.alpaca.markets/v2/stocks/${symbol}/bars/latest?feed=iex`,
-						options
-					);
-					const data = await response.json();
-					if (data.bar && data.bar.c) {
-						setMarketPrice(data.bar.c);
-						setEstimatedCost(data.bar.c * quantity);
-					}
-				} catch (error) {
-					console.error("Error fetching market price:", error);
-				}
-			};
-
-			fetchMarketPrice();
+		if (!trimmedSymbol) {
+			setBar(null);
+			return undefined;
 		}
-
+		const controller = new AbortController();
+		let active = true;
+		api
+			.getLatestBar(trimmedSymbol, controller.signal)
+			.then((result) => {
+				if (active) setBar(result?.bar ?? null);
+			})
+			.catch(() => {
+				if (active) setBar(null);
+			});
 		return () => {
-			if (fetchMarketPrice) {
-				fetchMarketPrice = null;
-			}
+			active = false;
+			controller.abort();
 		};
-	}, [symbol, quantity]);
+	}, [trimmedSymbol]);
 
-	const handleChange = (event, newAlignment) => {
-		setIsBuy(newAlignment === "buy");
-		setAlignment(newAlignment);
+	const barPrice = Number(bar?.c);
+	const hasPrice = Number.isFinite(barPrice) && barPrice > 0;
+	const estimatedCost = hasPrice && qty ? barPrice * qty : null;
+
+	const errors = {
+		symbol: trimmedSymbol ? "" : "Enter a symbol.",
+		quantity:
+			qty === null ? "Quantity must be a whole number of at least 1." : "",
+		limitPrice:
+			orderType === "limit" && limit === null
+				? "Limit price must be greater than 0."
+				: "",
 	};
 
-	const handleSymbolChange = (event) => {
-		setSymbol(event.target.value);
-	};
+	const showError = (key) =>
+		submitted || touched[key] ? errors[key] : "";
 
-	const handleOrderTypeChange = (event) => {
-		setOrderType(event.target.value);
-	};
+	const invalid = Object.values(errors).some(Boolean);
 
-	const handleQuantityChange = (event) => {
-		const newQuantity = parseInt(event.target.value, 10) || 0;
-		setQuantity(newQuantity);
-		setEstimatedCost(newQuantity * marketPrice);
-	};
-
-	const handleTimeInForceChange = (event) => {
-		setTimeInForce(event.target.value);
-	};
-
-	const handleLimitPriceChange = (event) => {
-		setLimitPrice(event.target.value);
-	};
-
-	const handleSubmit = async () => {
-		const options = {
-			method: "POST",
-			headers: {
-				accept: "application/json",
-				"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-				"APCA-API-SECRET-KEY": import.meta.env
-					.VITE_ALPACA_API_SECRET,
-			},
-			body: JSON.stringify({
-				side: alignment,
+	const submitOrder = async () => {
+		setPending(true);
+		try {
+			await api.submitOrder({
+				side,
 				type: orderType,
 				time_in_force: timeInForce,
-				symbol: symbol,
-				qty: quantity.toString(),
-				...(orderType === "limit" && { limit_price: limitPrice }),
-			}),
-		};
-
-		try {
-			const response = await fetch(
-				"https://paper-api.alpaca.markets/v2/orders",
-				options
+				symbol: trimmedSymbol,
+				qty: String(qty),
+				...(orderType === "limit"
+					? { limit_price: Number(limit) }
+					: {}),
+			});
+			toast.success(
+				`${side === "buy" ? "Buy" : "Sell"} order for ${qty} ${trimmedSymbol} submitted.`
 			);
-			const data = await response.json();
-			if (data.message) {
-				toast.error(data.message);
-			} else {
-				toast.success("Order placed successfully!");
-			}
+			setQuantity("1");
+			if (orderType === "limit") setLimitPrice("");
 		} catch (error) {
-			console.error("Error submitting order:", error);
-			toast.error("Error submitting order. Please try again.");
+			toast.error(
+				error?.message
+					? `Order failed: ${error.message}`
+					: "Order failed. Please try again."
+			);
+		} finally {
+			setPending(false);
+		}
+	};
+
+	const handleSubmit = (event) => {
+		event.preventDefault();
+		setSubmitted(true);
+		if (!invalid && !pending) {
+			void submitOrder();
 		}
 	};
 
 	return (
-		<div className="rounded-2xl md:w-400  mt-3 mb-3">
-			<Container className="bg-secondary-dark-bg border-color text-gray-200">
-				<div className="mb-4 text-2xl font-extrabold leading-none tracking-tight text-gray-900 md:text-3xl lg:text-4xl dark:text-gray-200 text-center">
-					Quick Trade
-				</div>
-				<div className="flex justify-center m-6">
-					<ToggleButtonGroup
-						color="primary"
-						value={alignment}
-						exclusive={true}
-						onChange={handleChange}
-						aria-label="Platform"
-					>
-						<ToggleButton
-							value="buy"
-							style={{
-								backgroundColor:
-									alignment === "buy" ? "green" : "gray",
-								color: "white",
-							}}
-						>
-							BUY
-						</ToggleButton>
-						<ToggleButton
-							value="sell"
-							style={{
-								backgroundColor:
-									alignment === "sell" ? "red" : "gray",
-								color: "white",
-							}}
-						>
-							SELL
-						</ToggleButton>
-					</ToggleButtonGroup>
-				</div>
+		<section
+			aria-labelledby="quick-trade-title"
+			className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-card p-4"
+		>
+			<h2 id="quick-trade-title" className="text-lg font-semibold text-fg">
+				Quick trade
+			</h2>
 
-				<InputWrapper>
-					<Label htmlFor="symbol">Symbol:</Label>
-					<InputField
+			<div
+				role="group"
+				aria-label="Order side"
+				className="grid grid-cols-2 gap-2"
+			>
+				{SIDES.map((option) => (
+					<Button
+						key={option.value}
+						variant="secondary"
+						aria-pressed={side === option.value}
+						onClick={() => setSide(option.value)}
+						className={
+							side === option.value
+								? "border-accent text-accent"
+								: ""
+						}
+					>
+						{option.label}
+					</Button>
+				))}
+			</div>
+
+			<form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
+				<Field label="Symbol" htmlFor="qt-symbol" error={showError("symbol")}>
+					<input
+						id="qt-symbol"
+						className={controlClasses}
 						type="text"
-						id="symbol"
+						autoCapitalize="characters"
+						autoComplete="off"
+						spellCheck={false}
 						value={symbol}
-						onChange={handleSymbolChange}
+						placeholder="AAPL"
+						onChange={(event) => setSymbol(event.target.value)}
+						onBlur={() => setTouched((t) => ({ ...t, symbol: true }))}
 					/>
-				</InputWrapper>
+				</Field>
 
-				<InputWrapper>
-					<Label htmlFor="orderType">Order Type:</Label>
-					<SelectField
-						id="orderType"
+				<Field label="Order type" htmlFor="qt-order-type">
+					<select
+						id="qt-order-type"
+						className={controlClasses}
 						value={orderType}
-						onChange={handleOrderTypeChange}
+						onChange={(event) => setOrderType(event.target.value)}
 					>
-						<option value="market">Market Order</option>
-						<option value="limit">Limit Order</option>
-					</SelectField>
-				</InputWrapper>
+						{ORDER_TYPES.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</select>
+				</Field>
 
 				{orderType === "limit" && (
-					<InputWrapper>
-						<Label htmlFor="limitPrice">Limit Price:</Label>
-						<InputField
+					<Field
+						label="Limit price"
+						htmlFor="qt-limit-price"
+						error={showError("limitPrice")}
+					>
+						<input
+							id="qt-limit-price"
+							className={controlClasses}
 							type="number"
-							id="limitPrice"
+							min="0"
+							step="any"
 							value={limitPrice}
-							onChange={handleLimitPriceChange}
-							min={0}
+							placeholder="0.00"
+							onChange={(event) => setLimitPrice(event.target.value)}
+							onBlur={() => setTouched((t) => ({ ...t, limitPrice: true }))}
 						/>
-					</InputWrapper>
+					</Field>
 				)}
 
-				<InputWrapper>
-					<Label htmlFor="quantity">Quantity:</Label>
-					<InputField
+				<Field label="Quantity" htmlFor="qt-quantity" error={showError("quantity")}>
+					<input
+						id="qt-quantity"
+						className={controlClasses}
 						type="number"
-						id="quantity"
+						min="1"
+						step="1"
 						value={quantity}
-						onChange={handleQuantityChange}
-						min={0}
+						placeholder="1"
+						onChange={(event) => setQuantity(event.target.value)}
+						onBlur={() => setTouched((t) => ({ ...t, quantity: true }))}
 					/>
-				</InputWrapper>
+				</Field>
 
-				<InputWrapper>
-					<Label htmlFor="estimatedCost">Estimated Cost:</Label>
-					<span>${estimatedCost}</span>
-				</InputWrapper>
-
-				<InputWrapper>
-					<Label htmlFor="timeInForce">Time in Force:</Label>
-					<SelectField
-						id="timeInForce"
+				<Field label="Time in force" htmlFor="qt-tif">
+					<select
+						id="qt-tif"
+						className={controlClasses}
 						value={timeInForce}
-						onChange={handleTimeInForceChange}
+						onChange={(event) => setTimeInForce(event.target.value)}
 					>
-						<option value="day">Day Order: Valid for one day</option>
-						<option value="gtc">GTC: Good till Canceled</option>
-					</SelectField>
-				</InputWrapper>
+						{TIF_OPTIONS.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</select>
+				</Field>
 
-				<SubmitButton
-					onClick={handleSubmit}
-					style={{
-						backgroundColor: alignment === "buy" ? "green" : "red",
-					}}
+				<div className="flex items-baseline justify-between gap-2">
+					<p className="text-sm text-secondary">Estimated cost</p>
+					<p className="num text-sm font-semibold text-fg">
+						{hasPrice
+							? currency(estimatedCost)
+							: "n/a"}
+					</p>
+				</div>
+				<p className="text-xs text-muted" aria-live="polite">
+					{trimmedSymbol
+						? hasPrice
+							? `Latest trade price ${currency(barPrice)}`
+							: "No price data yet"
+						: "Enter a symbol to see an estimate"}
+				</p>
+
+				<Button
+					type="submit"
+					variant="primary"
+					loading={pending}
+					disabled={pending}
 				>
-					Place Order
-				</SubmitButton>
-			</Container>
-			<ToastContainer
-				position="top-right"
-				autoClose={2000}
-				hideProgressBar
-			/>
-		</div>
+					{`Place ${side} order`}
+				</Button>
+			</form>
+		</section>
 	);
 };
 

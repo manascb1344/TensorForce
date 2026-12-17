@@ -1,115 +1,116 @@
-import React, {
-	useEffect,
-	useState,
-	memo,
-	useCallback,
-} from "react";
-import { Header } from "../components";
-import HashLoader from "react-spinners/HashLoader";
-import { API_BASE_URL } from "../../config";
+import React, { useMemo } from "react";
+import * as api from "../../lib/api";
+import { normalizeNewsItem } from "../../lib/mappers";
+import { date, time } from "../../lib/format";
+import useApi from "../../hooks/useApi";
+import { Card, PageHeader, StateMessage } from "../../components/ui";
 
-const Loader = () => (
-	<div className="flex flex-col items-center justify-center h-full">
-		<HashLoader className="" color="#79E6EA" size={60} />
-		<p className="mt-8 text-white text-2xl font-semibold animate-pulse">
-			Loading...
-		</p>
-	</div>
+const NewsItem = ({ item, first = false }) => (
+  <Card as="article" className="flex h-full flex-col gap-3 p-4">
+    {item.imageUrl && (
+      <img
+        src={item.imageUrl}
+        alt=""
+        loading={first ? "eager" : "lazy"}
+        fetchPriority={first ? "high" : "auto"}
+        className="h-40 w-full rounded-md border border-line object-cover"
+      />
+    )}
+    <div className="flex flex-wrap gap-1">
+      {item.symbols.map((symbol) => (
+        <span
+          key={symbol}
+          className="rounded-sm bg-deep px-2 py-0.5 text-xs text-secondary"
+        >
+          {symbol}
+        </span>
+      ))}
+    </div>
+    <h2 className="text-lg font-semibold leading-snug text-fg">
+      {item.url ? (
+        <a
+          href={item.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          {item.headline}
+        </a>
+      ) : (
+        item.headline
+      )}
+    </h2>
+    {item.summary && (
+      <p className="text-sm text-secondary">{item.summary}</p>
+    )}
+    <div className="mt-auto flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted">
+      <span>{item.source}</span>
+      {item.author !== "n/a" && <span>{item.author}</span>}
+      <span>
+        {item.createdAt
+          ? `${date(item.createdAt)} ${time(item.createdAt)}`
+          : "n/a"}
+      </span>
+    </div>
+    {item.url && (
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        Read article
+      </a>
+    )}
+  </Card>
 );
 
-const NewsItem = memo(({ item }) => {
-	const {
-		headline,
-		summary,
-		author,
-		created_at,
-		updated_at,
-		source,
-		symbols,
-		url,
-		images,
-	} = item;
-
-	return (
-		<div className="p-6 bg-main-dark-bg border border-gray-700 rounded-xl mb-6 flex flex-col h-full shadow-lg hover:shadow-xl transition-shadow duration-300">
-			{images &&
-				images
-					.filter((image) => image.size === "thumb")
-					.slice(0, 1)
-					.map((image, i) => (
-						<div key={i} className="mb-4 w-full h-48 overflow-hidden rounded-lg">
-							<img
-								src={image.url}
-								alt={headline}
-								className="w-full h-full object-cover"
-							/>
-						</div>
-					))}
-			<div className="flex-grow">
-				<h2 className="font-bold text-2xl mb-3 text-gray-100 line-clamp-2">{headline}</h2>
-				<p className="text-gray-300 mb-4 line-clamp-3">{summary}</p>
-				<div className="grid grid-cols-2 gap-2 text-sm text-gray-400 mb-4">
-					<p>Author: {author}</p>
-					<p>Source: {source}</p>
-					<p>Created: {new Date(created_at).toLocaleString()}</p>
-					<p>Updated: {new Date(updated_at).toLocaleString()}</p>
-				</div>
-				<p className="text-sm text-gray-400 mb-4">
-					Symbols: {(symbols || []).join(", ")}
-				</p>
-				<a
-					href={url}
-					target="_blank"
-					rel="noopener noreferrer"
-					className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-300"
-				>
-					Read more
-				</a>
-			</div>
-		</div>
-	);
-});
-
 const News = () => {
-	const [data, setData] = useState({ news: [] });
-	const [error, setError] = useState(null);
-	const [loading, setLoading] = useState(true);
+  const { data, loading, error, retry } = useApi((signal) =>
+    api.getNews(signal)
+  );
 
-	const fetchData = useCallback(async () => {
-		try {
-			const response = await fetch(`${API_BASE_URL}/news`);
-			if (!response.ok) {
-				throw new Error("Failed to fetch data");
-			}
-			const { news } = await response.json();
-			setData({ news });
-		} catch (err) {
-			setError(err.message);
-		} finally {
-			setLoading(false);
-		}
-	}, []);
+  const items = useMemo(() => {
+    const payload = data && typeof data === "object" ? data : {};
+    const news = Array.isArray(payload.news) ? payload.news : [];
+    return news.map((item, index) => normalizeNewsItem(item, index));
+  }, [data]);
 
-	useEffect(() => {
-		fetchData();
-	}, [fetchData]);
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="News"
+        description="Latest market headlines gathered by the TensorForce backend."
+      />
 
-	return (
-		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg rounded-3xl text-gray-200">
-			<Header title="News" />
-			{loading ? (
-				<Loader />
-			) : error ? (
-				<div className="text-red-500 p-4 bg-red-100 rounded-lg">{error}</div>
-			) : (
-				<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-					{data.news.map((item, index) => (
-						<NewsItem key={index} item={item} />
-					))}
-				</div>
-			)}
-		</div>
-	);
+      {loading && <StateMessage state="loading" />}
+
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          title="Could not load news"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && items.length === 0 && (
+        <StateMessage
+          state="empty"
+          title="No news yet"
+          message="Headlines will appear here once the backend publishes them."
+        />
+      )}
+
+      {!loading && !error && items.length > 0 && (
+        <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item, index) => (
+            <NewsItem key={item.id} item={item} first={index === 0} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default News;

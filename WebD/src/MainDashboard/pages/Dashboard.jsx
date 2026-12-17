@@ -1,240 +1,153 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React from "react";
+import { useApi } from "../../hooks/useApi";
+import * as api from "../../lib/api";
+import { currency, signed } from "../../lib/format";
+import { normalizeSentiment } from "../../lib/mappers";
+import {
+	Card,
+	PageHeader,
+	StateMessage,
+	StatusBadge,
+} from "../../components/ui";
 import QuickTrade from "../components/QuickTrade";
-import MarketSentiment from "../components/MarketSentiment";
 import RecentTrnx from "../components/RecentTrnx";
-import AreaChart from "../components/Charts/AreaChart";
-import { useStateContext } from "../contexts/ContextProvider";
-import { MdOutlineSupervisorAccount } from "react-icons/md";
-import { BsBoxSeam } from "react-icons/bs";
-import { FiBarChart } from "react-icons/fi";
-import { HiOutlineRefresh } from "react-icons/hi";
-import { SENTIMENT_API_URL } from "../../config";
+import MarketSentiment from "../components/MarketSentiment";
+import PortfolioChart from "../components/PortfolioChart";
 
-const Dashboard = () => {
-	const { currentColor } = useStateContext();
+const StatCard = ({ label, value, sub, tone }) => (
+	<Card className="flex min-w-[140px] flex-col gap-1 p-4">
+		<p className="text-sm text-secondary">{label}</p>
+		<p className={`num text-2xl font-medium ${tone ? tone : "text-fg"}`}>
+			{value}
+		</p>
+		{sub !== undefined && sub !== null && (
+			<p className={`num text-sm ${tone ? tone : "text-muted"}`}>{sub}</p>
+		)}
+	</Card>
+);
 
-	const [apiData, setApiData] = useState(null);
-	const [averageSentiment, setAverageSentiment] = useState(0.76);
-	const [marketStatus, setMarketStatus] = useState(null);
-
-	useEffect(() => {
-		const fetchAccountData = async () => {
-			try {
-				const response = await fetch(
-					"https://paper-api.alpaca.markets/v2/account",
-					{
-						method: "GET",
-						headers: {
-							accept: "application/json",
-							"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-							"APCA-API-SECRET-KEY": import.meta.env
-								.VITE_ALPACA_API_SECRET,
-						},
-					}
-				);
-
-				if (!response.ok) {
-					throw new Error("Failed to fetch account data");
-				}
-
-				const accountData = await response.json();
-				setApiData(accountData);
-			} catch (error) {
-				console.error(error);
-			}
-		};
-
-		fetchAccountData();
-	}, []);
-
-	useEffect(() => {
-		const fetchMarketStatus = async () => {
-			try {
-				const response = await fetch(
-					"https://paper-api.alpaca.markets/v2/clock",
-					{
-						method: "GET",
-						headers: {
-							accept: "application/json",
-							"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-							"APCA-API-SECRET-KEY": import.meta.env
-								.VITE_ALPACA_API_SECRET,
-						},
-					}
-				);
-				const data = await response.json();
-				setMarketStatus(data.is_open ? "Open" : "Closed");
-			} catch (error) {
-				console.error("Error fetching market status:", error);
-			}
-		};
-
-		fetchMarketStatus();
-	}, []);
-
-	useEffect(() => {
-		const fetchSentimentData = async () => {
-			const myHeaders = new Headers();
-			myHeaders.append("Content-Type", "application/json");
-
-			const raw = JSON.stringify({
-				symbol: "SPY",
-			});
-
-			const requestOptions = {
-				method: "POST",
-				headers: myHeaders,
-				body: raw,
-				redirect: "follow",
-			};
-
-			try {
-				const response = await fetch(
-					SENTIMENT_API_URL,
-					requestOptions
-				);
-				const result = await response.text();
-				setAverageSentiment(parseFloat(result));
-			} catch (error) {
-				console.error("Error fetching sentiment:", error);
-			}
-		};
-
-		fetchSentimentData();
-	}, []);
-
-	const earningData = useMemo(
-		() => [
-			{
-				icon: <MdOutlineSupervisorAccount />,
-				amount: apiData ? apiData.account_number : "",
-				title: "Account Number",
-				iconColor: "#03C9D7",
-				iconBg: "#E5FAFB",
-				pcColor: "gray-200",
-			},
-			{
-				icon: <BsBoxSeam />,
-				amount: apiData ? `$${apiData.buying_power}` : "",
-				title: "Buying Power",
-				iconColor: "rgb(255, 244, 229)",
-				iconBg: "rgb(254, 201, 15)",
-				pcColor: "gray-200",
-			},
-			{
-				icon: <FiBarChart />,
-				amount: apiData ? `$${apiData.cash}` : "",
-				title: "Cash",
-				iconColor: "rgb(228, 106, 118)",
-				iconBg: "rgb(255, 244, 229)",
-				pcColor: "gray-200",
-			},
-			{
-				icon: <HiOutlineRefresh />,
-				amount: apiData
-					? apiData.equity - apiData.last_equity !== 0
-						? (apiData.equity - apiData.last_equity > 0
-								? "+$"
-								: "-$") +
-						  Math.abs(apiData.equity - apiData.last_equity).toFixed(
-								2
-						  )
-						: "$0.00"
-					: "",
-				title: "Daily Change",
-				iconColor: "rgb(0, 194, 146)",
-				iconBg: "rgb(235, 250, 242)",
-				pcColor:
-					apiData && apiData.equity - apiData.last_equity >= 0
-						? "green-600"
-						: "red-600",
-				percentage: apiData
-					? `${(
-							((apiData.equity - apiData.last_equity) /
-								apiData.last_equity) *
-							100
-					  ).toFixed(2)}%`
-					: "",
-			},
-		],
-		[apiData]
-	);
+const AccountStats = ({ account }) => {
+	const equity = Number(account?.equity);
+	const lastEquity = Number(account?.last_equity);
+	const hasChange =
+		Number.isFinite(equity) &&
+		Number.isFinite(lastEquity) &&
+		lastEquity !== 0;
+	const change = hasChange ? equity - lastEquity : null;
+	const changePct = hasChange ? change / lastEquity : null;
+	const tone =
+		change === null || change === 0
+			? undefined
+			: change > 0
+				? "text-positive"
+				: "text-negative";
 
 	return (
-		<div className="mt-12 mb-24">
-			{marketStatus && (
-				<div className="flex justify-center text-gray-200 mb-12 text-2xl">
-					<p>
-						Market is <strong>{marketStatus}</strong>
-					</p>
-				</div>
-			)}
-			<div className="flex flex-wrap lg:flex-nowrap justify-center ">
-				<div className="flex m-3 flex-wrap justify-center gap-1 items-center">
-					{earningData.map((item) => (
+		<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+			<StatCard
+				label="Account number"
+				value={account?.account_number ?? "n/a"}
+			/>
+			<StatCard
+				label="Buying power"
+				value={currency(account?.buying_power)}
+			/>
+			<StatCard label="Cash" value={currency(account?.cash)} />
+			<StatCard
+				label="Daily change"
+				value={
+					change === null
+						? "n/a"
+						: signed(change, { currency: "USD", digits: 2 })
+				}
+				sub={changePct === null ? null : `${signed(changePct * 100, { digits: 2 })}%`}
+				tone={tone}
+			/>
+		</div>
+	);
+};
+
+const Dashboard = () => {
+	const accountApi = useApi(api.getAccount, []);
+	const clockApi = useApi(api.getClock, []);
+	const sentimentApi = useApi(
+		(signal) => api.getSentiment("SPY", signal),
+		[]
+	);
+
+	const sentiment = normalizeSentiment(sentimentApi.data);
+
+	return (
+		<div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10">
+			<PageHeader
+				title="Dashboard"
+				description="Portfolio overview, market status and quick paper trading."
+				actions={
+					clockApi.loading ? (
+						<span
+							aria-hidden="true"
+							className="inline-block h-4 w-24 animate-pulse rounded bg-raised"
+						/>
+					) : (
+						<StatusBadge status={clockApi.data?.is_open ? "open" : "closed"} />
+					)
+				}
+			/>
+
+			{accountApi.error ? (
+				<StateMessage
+					state="error"
+					title="Could not load account"
+					message={accountApi.error.message}
+					onRetry={accountApi.retry}
+				/>
+			) : accountApi.loading ? (
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+					{[0, 1, 2, 3].map((i) => (
 						<div
-							key={item.title}
-							className="h-44 text-gray-200 bg-secondary-dark-bg md:w-56  p-4 pt-9 rounded-2xl "
-						>
-							<button
-								type="button"
-								style={{
-									color: item.iconColor,
-									backgroundColor: item.iconBg,
-								}}
-								className="text-2xl opacity-0.9 rounded-full  p-4 hover:drop-shadow-xl"
-							>
-								{item.icon}
-							</button>
-							<p className="mt-3">
-								<span
-									className={`text-lg font-semibold ${
-										item.pcColor === "green-600"
-											? "text-green-600"
-											: item.pcColor === "red-600"
-											? "text-red-600"
-											: "text-gray-200"
-									}`}
-								>
-									{item.amount}
-								</span>
-								<span
-									className={`text-sm ml-2 ${
-										item.pcColor === "green-600"
-											? "text-green-600"
-											: item.pcColor === "red-600"
-											? "text-red-600"
-											: "text-gray-200"
-									}`}
-								>
-									{item.percentage}
-								</span>
-							</p>
-							<p className="text-sm text-gray-400  mt-1">
-								{item.title}
-							</p>
-						</div>
+							key={i}
+							aria-hidden="true"
+							className="h-[92px] animate-pulse rounded-lg border border-line bg-card"
+						/>
 					))}
 				</div>
-			</div>
+			) : (
+				<AccountStats account={accountApi.data} />
+			)}
 
-			<div className="flex gap-10 flex-wrap justify-center">
-				<div className="bg-secondary-dark-bg m-3 p-4 rounded-2xl md:w-780  ">
-					<AreaChart />
-				</div>
-				<div>
-					<div
-						className=" rounded-2xl md:w-400  mt-3 mb-3"
-						style={{ backgroundColor: currentColor }}
-					>
-						<QuickTrade />
-					</div>
+			<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-3">
+				<Card className="xl:col-span-2 p-4">
+					<PortfolioChart />
+				</Card>
+				<div className="min-w-0">
+					<QuickTrade />
 				</div>
 			</div>
 
-			<div className="flex gap-10 m-4 flex-wrap justify-center">
-				<RecentTrnx />
-				<MarketSentiment averageSentiment={averageSentiment} />
+			<div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-3">
+				<div className="min-w-0 lg:col-span-2">
+					<RecentTrnx />
+				</div>
+				<Card className="min-w-0 p-4">
+					{sentimentApi.error ? (
+						<StateMessage
+							state="error"
+							title="Sentiment unavailable"
+							message="Could not load market sentiment."
+							onRetry={sentimentApi.retry}
+						/>
+					) : sentimentApi.loading ? (
+						<StateMessage state="loading" title="Loading sentiment" />
+					) : sentiment === null ? (
+						<StateMessage
+							state="empty"
+							title="Sentiment unavailable"
+							message="No sentiment data was returned for this symbol."
+						/>
+					) : (
+						<MarketSentiment score={sentiment} />
+					)}
+				</Card>
 			</div>
 		</div>
 	);

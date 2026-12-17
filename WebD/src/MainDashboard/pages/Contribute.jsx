@@ -1,99 +1,187 @@
-import React from "react";
-import { Header } from "../components";
-import { useStateContext } from "../contexts/ContextProvider";
+import React, { useState } from "react";
+import { toast } from "react-toastify";
+import * as api from "../../lib/api";
+import {
+  Button,
+  Card,
+  Field,
+  PageHeader,
+} from "../../components/ui";
 
-const Customers = () => {
-	const { isSubmitted, handleSubmit } = useStateContext();
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GITHUB_PATTERN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/;
 
-	return (
-		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg text-white rounded-3xl">
-			<Header title="Partner With Us" />
-			{isSubmitted ? (
-				<p className="text-center text-xl font-bold">
-					Your model is under review by our team. Hang on tight!
-				</p>
-			) : (
-				<form
-					className="w-full max-w-lg mx-auto mt-5"
-					onSubmit={handleSubmit}
-				>
-					<div className="flex flex-wrap -mx-3 mb-6">
-						<div className="w-full md:w-1/2 px-3 mb-6 md:mb-0">
-							<label
-								className="block uppercase tracking-wide text-gray-300 text-xs font-bold mb-2"
-								htmlFor="grid-first-name"
-							>
-								First Name
-							</label>
-							<input
-								className="appearance-none block w-full bg-gray-200 text-gray-700 border rounded py-3 px-4 mb-3 leading-tight focus:outline-none focus:bg-white"
-								id="grid-first-name"
-								type="text"
-								placeholder="Jane"
-							/>
-						</div>
-						<div className="w-full md:w-1/2 px-3">
-							<label
-								className="block uppercase tracking-wide text-gray-300 text-xs font-bold mb-2"
-								htmlFor="grid-last-name"
-							>
-								Last Name
-							</label>
-							<input
-								className="appearance-none block w-full bg-gray-200 text-gray-700 border rounded py-3 px-4 leading-tight focus:outline-none focus:bg-white"
-								id="grid-last-name"
-								type="text"
-								placeholder="Doe"
-							/>
-						</div>
-					</div>
-					<div className="flex flex-wrap -mx-3 mb-6">
-						<div className="w-full px-3">
-							<label
-								className="block uppercase tracking-wide text-gray-300 text-xs font-bold mb-2"
-								htmlFor="grid-email"
-							>
-								Email
-							</label>
-							<input
-								className="appearance-none block w-full bg-gray-200 text-gray-700 border rounded py-3 px-4 mb-3 leading-tight focus:outline-none focus:bg-white"
-								id="grid-email"
-								type="email"
-								placeholder="jane.doe@example.com"
-							/>
-						</div>
-					</div>
-					<div className="flex flex-wrap -mx-3 mb-6">
-						<div className="w-full px-3">
-							<label
-								className="block uppercase tracking-wide text-gray-300 text-xs font-bold mb-2"
-								htmlFor="grid-github-repo"
-							>
-								GitHub Repo of Your Model
-							</label>
-							<input
-								className="appearance-none block w-full bg-gray-200 text-gray-700 border rounded py-3 px-4 mb-3 leading-tight focus:outline-none focus:bg-white"
-								id="grid-github-repo"
-								type="text"
-								placeholder="https://github.com/username/repo"
-							/>
-						</div>
-					</div>
-					<div className="md:flex md:items-center">
-						<div className="md:w-1/3">
-							<button
-								className="shadow bg-teal-500 hover:bg-teal-400 focus:shadow-outline focus:outline-none text-white font-bold py-2 px-4 rounded"
-								type="submit"
-							>
-								Submit
-							</button>
-						</div>
-						<div className="md:w-2/3"></div>
-					</div>
-				</form>
-			)}
-		</div>
-	);
+const initialForm = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  repo: "",
+  modelName: "",
+  price: "",
 };
 
-export default Customers;
+const validate = (form) => {
+  const errors = {};
+  if (!form.firstName.trim()) errors.firstName = "First name is required.";
+  if (!form.lastName.trim()) errors.lastName = "Last name is required.";
+  if (!form.email.trim()) {
+    errors.email = "Email is required.";
+  } else if (!EMAIL_PATTERN.test(form.email.trim())) {
+    errors.email = "Enter a valid email address.";
+  }
+  if (!form.repo.trim()) {
+    errors.repo = "GitHub repository is required.";
+  } else if (!GITHUB_PATTERN.test(form.repo.trim())) {
+    errors.repo = "Enter a GitHub repository URL, e.g. https://github.com/user/repo";
+  }
+  if (!form.modelName.trim()) errors.modelName = "Model name is required.";
+  const price = Number(form.price);
+  if (!form.price.trim()) {
+    errors.price = "Price is required.";
+  } else if (!Number.isFinite(price) || price <= 0) {
+    errors.price = "Price must be greater than zero.";
+  }
+  return errors;
+};
+
+const Contribute = () => {
+  const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
+  const [pending, setPending] = useState(false);
+  const [successMessage, setSuccessMessage] = useState(null);
+  const [failureMessage, setFailureMessage] = useState(null);
+
+  const setField = (key) => (event) => {
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const nextErrors = validate(form);
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) return;
+
+    setPending(true);
+    setFailureMessage(null);
+    try {
+      const response = await api.addModel({
+        model_name: form.modelName.trim(),
+        description: `GitHub: ${form.repo.trim()}\nSubmitted by: ${form.firstName.trim()} ${form.lastName.trim()} <${form.email.trim()}>`,
+        performance_metrics: [],
+        price: Number(form.price),
+      });
+      const message =
+        (response && typeof response === "object" && response.message) ||
+        "Model added to the marketplace.";
+      setSuccessMessage(message);
+      toast.success(message);
+      setForm(initialForm);
+    } catch (err) {
+      const message =
+        err?.message || "Could not submit the model. Try again.";
+      setFailureMessage(message);
+      toast.error(message);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Contribute model"
+        description="Submit a trained model to list it on the marketplace."
+      />
+
+      <Card className="p-5">
+        {successMessage ? (
+          <div
+            role="status"
+            className="flex flex-col items-start gap-2 text-sm text-fg"
+          >
+            <p className="text-base font-semibold text-fg">
+              Submission received
+            </p>
+            <p className="text-secondary">{successMessage}</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSuccessMessage(null);
+                setForm(initialForm);
+              }}
+            >
+              Submit another model
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="First name"
+                htmlFor="contribute-first-name"
+                value={form.firstName}
+                onChange={setField("firstName")}
+                error={errors.firstName}
+              />
+              <Field
+                label="Last name"
+                htmlFor="contribute-last-name"
+                value={form.lastName}
+                onChange={setField("lastName")}
+                error={errors.lastName}
+              />
+            </div>
+            <Field
+              label="Email"
+              htmlFor="contribute-email"
+              type="email"
+              value={form.email}
+              onChange={setField("email")}
+              error={errors.email}
+            />
+            <Field
+              label="GitHub repo"
+              htmlFor="contribute-repo"
+              type="url"
+              placeholder="https://github.com/username/repo"
+              value={form.repo}
+              onChange={setField("repo")}
+              error={errors.repo}
+            />
+            <Field
+              label="Model name"
+              htmlFor="contribute-model-name"
+              value={form.modelName}
+              onChange={setField("modelName")}
+              error={errors.modelName}
+            />
+            <Field
+              label="Price (USD)"
+              htmlFor="contribute-price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.price}
+              onChange={setField("price")}
+              error={errors.price}
+              hint="Must be greater than zero."
+            />
+            {failureMessage && (
+              <p role="alert" className="text-sm text-negative">
+                {failureMessage}
+              </p>
+            )}
+            <div>
+              <Button type="submit" loading={pending} disabled={pending}>
+                Submit model
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+export default Contribute;

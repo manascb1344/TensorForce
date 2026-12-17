@@ -1,25 +1,8 @@
-import Navbar from "./Navbar";
-import Billing from "./Billing";
-import Business from "./Business";
-import CardDeal from "./CardDeal";
-import Clients from "./Clients";
-import CTA from "./CTA";
-import Stats from "./Stats";
-import Footer from "./Footer";
-import Testimonials from "./Testimonials";
-import Hero from "./Hero";
-import Button from "./Button";
-
-export {
-  Navbar,
-  Billing,
-  Business,
-  CardDeal,
-  Clients,
-  CTA,
-  Button,
-  Stats,
-  Footer,
-  Testimonials,
-  Hero,
-};
+export { default as Navbar } from "./Navbar";
+export { default as Hero } from "./Hero";
+export { default as Features } from "./Features";
+export { default as Product } from "./Product";
+export { default as Workflow } from "./Workflow";
+export { default as Models } from "./Models";
+export { default as FinalCta } from "./FinalCta";
+export { default as Footer } from "./Footer";

@@ -1,17 +1,50 @@
 import React from "react";
-// import { useRouteError } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { useAuth0 } from "@auth0/auth0-react";
+import BrandMark from "./components/ui/BrandMark";
+import Button from "./components/ui/Button";
 
-export default function ErrorPage() {
-	// const error = useRouteError();
-	// console.error(error);
+const ErrorPage = () => {
+  const { isAuthenticated, isLoading } = useAuth0();
 
-	return (
-		<div id="error-page" style={{ textAlign: "center" }}>
-			<h1>Oops!</h1>
-			<p>Sorry, an unexpected error has occurred.</p>
-			<p>
-				{/* <i>{error.statusText || error.message}</i> */}
-			</p>
-		</div>
-	);
-}
+  return (
+    <div className="flex min-h-screen flex-col bg-page">
+      <header className="border-b border-line">
+        <div className="container flex h-16 items-center">
+          <Link to="/" aria-label="TensorForce home">
+            <BrandMark />
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex flex-1 items-center justify-center px-4 py-12">
+        <div className="flex w-full max-w-md flex-col gap-4 text-center">
+          <p className="font-mono text-sm text-muted">404</p>
+          <h1 className="text-2xl font-semibold text-fg sm:text-3xl">
+            Page not found
+          </h1>
+          <p className="text-secondary">
+            The address does not match a page on this site.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+            <Button as={Link} href="/">
+              Home
+            </Button>
+            {!isLoading &&
+              (isAuthenticated ? (
+                <Button as={Link} href="/dashboardv2" variant="secondary">
+                  Dashboard
+                </Button>
+              ) : (
+                <Button as={Link} href="/login" variant="secondary">
+                  Sign in
+                </Button>
+              ))}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default ErrorPage;

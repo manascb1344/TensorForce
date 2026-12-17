@@ -1,118 +1,133 @@
-import React, { useState, useRef } from "react";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import React, { useState } from "react";
+import { toast } from "react-toastify";
+import { Navbar, Footer } from "./components";
+import { Button } from "./components/ui";
+import { sendContactEmail } from "./lib/api";
 
-import styles from "./style";
-import emailjs from "@emailjs/browser";
-import { Navbar, Button, Footer } from "./components";
-
-const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
-const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
-
-const Result = () => {
-	return <p>Your message has been successfully sent.</p>;
-};
+const MAP_SRC =
+  "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d241317.11609842432!2d72.74109995794971!3d19.08219783949561!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3be7c63066685b67%3A0x737f8c1b14f2d5c1!2sMumbai%2C%20Maharashtra!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin";
 
 const Contact = () => {
-	const [result, showResult] = useState(false);
-	const form = useRef();
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
 
-	const showToast = () => {
-		toast.success("Sent Email Successfully");
-	};
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    try {
+      await sendContactEmail(event.target);
+      setSent(true);
+    } catch (error) {
+      toast.error(
+        "The message could not be sent. Check the fields and try again."
+      );
+    } finally {
+      setPending(false);
+    }
+  };
 
-	const sendEmail = async (e) => {
-		e.preventDefault();
+  return (
+    <div className="flex min-h-screen flex-col bg-page">
+      <Navbar />
+      <main className="container flex-1 py-16">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-10">
+          <div className="flex flex-col gap-3">
+            <h1 className="text-2xl font-semibold text-fg sm:text-3xl">
+              Contact
+            </h1>
+            <p className="max-w-prose text-secondary">
+              Questions about models, the paper desk or the marketplace. The
+              form sends an email to the maintainers.
+            </p>
+          </div>
 
-		try {
-			if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) {
-				toast.error("Email service is not configured");
-				return;
-			}
-			await emailjs.sendForm(
-				EMAILJS_SERVICE_ID,
-				EMAILJS_TEMPLATE_ID,
-				form.current,
-				EMAILJS_PUBLIC_KEY
-			);
-			showResult(true);
-			showToast();
-			setTimeout(() => {
-				showResult(false);
-			}, 5000);
-		} catch (error) {
-			console.log(error.text);
-		}
-	};
+          <div className="grid gap-10 md:grid-cols-2">
+            <div className="min-w-0">
+              {sent && (
+                <div
+                  role="status"
+                  className="mb-4 rounded-md border border-line bg-card px-4 py-3 text-sm text-positive"
+                >
+                  Message sent. It lands in the maintainer inbox shortly.
+                </div>
+              )}
 
-	return (
-		<form ref={form} onSubmit={sendEmail}>
-			<div className="bg-primary w-full overflow-hidden">
-				<div className={`${styles.paddingX} ${styles.flexCenter}`}>
-					<div className={styles.boxWidth}>
-						<Navbar />
-					</div>
-				</div>
+              <form onSubmit={handleSubmit} noValidate={false}>
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="fullName"
+                      className="text-sm text-secondary"
+                    >
+                      Name
+                    </label>
+                    <input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      className="h-11 rounded-md border border-line bg-raised px-3 text-fg outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus"
+                    />
+                  </div>
 
-				<div
-					className={`bg-primary ${styles.paddingX} ${styles.flexStart}`}
-				>
-					<div className={styles.boxWidth}>
-						<section
-							className={`${styles.flexCenter} ${styles.marginY} ${styles.padding} sm:flex-row flex-col bg-black-gradient-2 rounded-[20px] box-shadow`}
-						>
-							<div className="flex-1 flex flex-col">
-								<div className="mt-8 mr-20 flex flex-col">
-									<input
-										name="fullName"
-										type="text"
-										placeholder="Name"
-										required
-										className={`w-96 h-10 py-3 px-4 bg-white font-poppins font-medium text-[18px] text-black outline-none rounded-[10px] mb-4`}
-									/>
-									<input
-										name="email"
-										type="email"
-										placeholder="Email"
-										required
-										className={`w-96 h-10 py-3 px-4 bg-white font-poppins font-medium text-[18px] text-black outline-none rounded-[10px] mb-4`}
-									/>
-									<textarea
-										name="message"
-										placeholder="Message"
-										required
-										className={`w-96 h-20 py-3 px-4 bg-white font-poppins font-medium text-[18px] text-black outline-none rounded-[10px] mb-4`}
-									/>
-									<div className="mt-10">
-										<Button
-											label="Submit"
-											className="hover:bg-gray-700 hover:text-white"
-										/>
-									</div>
-								</div>
-							</div>
-							<div>
-								<iframe
-									src="https://maps.google.com/maps?width=100%25&amp;height=600&amp;hl=en&amp;q=Veermata%20Jijabai%20Technological%20Institute%20VJT+(Veermata%20Jijabai%20Technological%20Institute%20VJTI)&amp;t=&amp;z=16&amp;ie=UTF8&amp;iwloc=B&amp;output=embed"
-									width="600"
-									height="450"
-									style={{ border: 0 }}
-									allowFullScreen=""
-									loading="lazy"
-								></iframe>
-							</div>
-						</section>
-						<Footer />
-					</div>
-				</div>
-				<div className="row">
-					<ToastContainer />
-					{result ? <Result /> : null}
-				</div>
-			</div>
-		</form>
-	);
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="email"
+                      className="text-sm text-secondary"
+                    >
+                      Email
+                    </label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      className="h-11 rounded-md border border-line bg-raised px-3 text-fg outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="message"
+                      className="text-sm text-secondary"
+                    >
+                      Message
+                    </label>
+                    <textarea
+                      id="message"
+                      name="message"
+                      rows={5}
+                      required
+                      className="resize-y rounded-md border border-line bg-raised px-3 py-2 text-fg outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus"
+                    />
+                  </div>
+
+                  <Button type="submit" loading={pending} disabled={pending}>
+                    {pending ? "Sending" : "Send message"}
+                  </Button>
+                </div>
+              </form>
+            </div>
+
+            <div className="min-w-0">
+              <iframe
+                title="TensorForce location on Google Maps"
+                src={MAP_SRC}
+                className="h-72 w-full rounded-lg border border-line"
+                loading="lazy"
+                allowFullScreen
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
+          </div>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
 };
 
 export default Contact;

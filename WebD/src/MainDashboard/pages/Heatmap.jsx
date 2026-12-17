@@ -1,93 +1,116 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo } from "react";
 import CalendarHeatmap from "react-calendar-heatmap";
-import "./styles.css";
-import Header from "../components/Header";
+import "react-calendar-heatmap/dist/styles.css";
+import * as api from "../../lib/api";
+import { heatmapClassIndex } from "../../lib/mappers";
+import useApi from "../../hooks/useApi";
+import { Card, PageHeader, StateMessage } from "../../components/ui";
 
-const HeatMap = () => {
-	const [data, setData] = useState({
-		timestamp: [],
-		profit_loss: [],
-	});
+const Heatmap = () => {
+  const { data, loading, error, retry } = useApi((signal) =>
+    api.getPortfolioHistory({ period: "1A", timeframe: "1D" }, signal)
+  );
 
-	const fetchAlpacaData = async () => {
-		const options = {
-			method: "GET",
-			headers: {
-				accept: "application/json",
-				"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-				"APCA-API-SECRET-KEY": import.meta.env
-					.VITE_ALPACA_API_SECRET,
-			},
-		};
+  const values = useMemo(() => {
+    const payload = data && typeof data === "object" ? data : {};
+    const timestamps = Array.isArray(payload.timestamp)
+      ? payload.timestamp
+      : [];
+    const profitLoss = Array.isArray(payload.profit_loss)
+      ? payload.profit_loss
+      : [];
 
-		try {
-			const response = await fetch(
-				"https://paper-api.alpaca.markets/v2/account/portfolio/history?period=1A&timeframe=1D&intraday_reporting=market_hours&pnl_reset=per_day",
-				options
-			);
-			const responseData = await response.json();
+    const points = timestamps
+      .map((ts, i) => {
+        const parsed = new Date(Number(ts) * 1000);
+        if (Number.isNaN(parsed.getTime())) return null;
+        const value = Number(profitLoss[i]);
+        return {
+          date: parsed.toISOString().split("T")[0],
+          count: Number.isFinite(value) ? value : 0,
+        };
+      })
+      .filter(Boolean);
 
-			const { timestamp, profit_loss } = responseData;
-			setData({ timestamp, profit_loss });
-		} catch (error) {
-			console.error(
-				"Error fetching data from Alpaca API:",
-				error.message
-			);
-		}
-	};
+    const maxAbs = points.reduce(
+      (max, point) => Math.max(max, Math.abs(point.count)),
+      0
+    );
 
-	useEffect(() => {
-		fetchAlpacaData();
-	}, []);
+    return { points, maxAbs };
+  }, [data]);
 
-	const heatmapData = data.timestamp
-		.map((ts, i) => {
-			const date = new Date(ts * 1000);
-			if (Number.isNaN(date.getTime())) {
-				return null;
-			}
-			return {
-				date: date.toISOString().split("T")[0],
-				count: data.profit_loss[i] == null ? 0 : data.profit_loss[i],
-			};
-		})
-		.filter(Boolean);
-	const hasData = heatmapData.length > 0;
+  const classForValue = (value) => {
+    if (!value || values.points.length === 0) return "color-empty";
+    const index = heatmapClassIndex(value.count, values.maxAbs);
+    if (index === 0) return "color-empty";
+    return value.count > 0
+      ? `heatmap-pos-${index}`
+      : `heatmap-neg-${index}`;
+  };
 
-	return (
-		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg rounded-3xl">
-			<Header title="Your HeatMap" />
-			<div className="heatmap">
-				{hasData ? (
-					<CalendarHeatmap
-						startDate={new Date(data.timestamp[0] * 1000)}
-						endDate={new Date(data.timestamp[data.timestamp.length - 1] * 1000)}
-						values={heatmapData}
-						classForValue={(value) => {
-							if (!value) {
-								return "color-empty";
-							}
-							if (value.count < 0) {
-								const scaledCount = Math.min(
-									10,
-									Math.max(6, Math.floor(Math.abs(value.count) / 10 + 6))
-								);
-								return `color-gitlab-${scaledCount}`;
-							}
-							const scaledCount = Math.min(
-								5,
-								Math.max(1, Math.floor(value.count / 10 + 1))
-							);
-							return `color-github-${scaledCount}`;
-						}}
-					/>
-				) : (
-					<p className="text-gray-300">No portfolio history available yet.</p>
-				)}
-			</div>
-		</div>
-	);
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Heatmap"
+        description="Daily profit and loss over the past year. Deeper green means a stronger gain, deeper red a stronger loss."
+      />
+
+      {loading && <StateMessage state="loading" />}
+
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          title="Could not load portfolio history"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && values.points.length === 0 && (
+        <StateMessage
+          state="empty"
+          title="No history yet"
+          message="Daily profit and loss appears here after your account records trading activity."
+        />
+      )}
+
+      {!loading && !error && values.points.length > 0 && (
+        <Card className="p-4">
+          <div className="react-calendar-heatmap-fullwidth overflow-x-auto">
+            <CalendarHeatmap
+              startDate={new Date(values.points[0].date)}
+              endDate={new Date(values.points[values.points.length - 1].date)}
+              values={values.points}
+              classForValue={classForValue}
+              showWeekdayLabels
+            />
+          </div>
+          <div className="heatmap-legend mt-3 flex flex-wrap items-center gap-4 text-xs text-secondary">
+            <div className="flex items-center gap-1">
+              <span>Loss</span>
+              {[4, 3, 2, 1].map((level) => (
+                <span
+                  key={`neg-${level}`}
+                  aria-hidden="true"
+                  className={`h-3 w-3 rounded-sm heatmap-neg-${level}`}
+                />
+              ))}
+              <span className="h-3 w-3 rounded-sm bg-deep" aria-hidden="true" />
+              {[1, 2, 3, 4].map((level) => (
+                <span
+                  key={`pos-${level}`}
+                  aria-hidden="true"
+                  className={`h-3 w-3 rounded-sm heatmap-pos-${level}`}
+                />
+              ))}
+              <span>Gain</span>
+            </div>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
 };
 
-export default HeatMap;
+export default Heatmap;

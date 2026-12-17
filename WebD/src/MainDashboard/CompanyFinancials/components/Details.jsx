@@ -1,46 +1,42 @@
 import React from "react";
 import Card from "./Card";
-import { useStateContext } from "../../contexts/ContextProvider";
+import { date as formatDate, number as formatNumber } from "../../../lib/format";
 
-const Details = ({ details }) => {
-	const { currentMode } = useStateContext();
+const ROWS = [
+	{ key: "name", label: "Name" },
+	{ key: "country", label: "Country" },
+	{ key: "currency", label: "Currency" },
+	{ key: "exchange", label: "Exchange" },
+	{ key: "ipo", label: "IPO Date", format: formatDate },
+	{ key: "marketCapitalization", label: "Market Cap", format: (value) => `${formatNumber(Number(value) / 1000, { digits: 2 })}B` },
+	{ key: "finnhubIndustry", label: "Industry" },
+];
 
-	const detailsList = {
-		name: "Name",
-		country: "Country",
-		currency: "Currency",
-		exchange: "Exchange",
-		ipo: "IPO Date",
-		marketCapitalization: "Market Capitalization",
-		finnhubIndustry: "Industry",
-	};
-
-	const convertMillionToBillion = (number) => {
-		return (number / 1000).toFixed(2);
-	};
-
-	return (
-		<Card>
-			<ul
-				className={`w-full h-full flex flex-col justify-between divide-y-1 ${
-					currentMode === "Dark" ? "divide-gray-800" : ""
-				}`}
-			>
-				{Object.keys(detailsList).map((item) => {
-					return (
-						<li key={item} className="flex-1 flex justify-between items-center">
-							<span>{detailsList[item]}</span>
-							<span className="font-bold">
-								{item === "marketCapitalization"
-									? `${convertMillionToBillion(details[item])}B`
-									: details[item]}
-							</span>
-						</li>
-					);
-				})}
-			</ul>
-		</Card>
-	);
-};
+const Details = ({ details = {} }) => (
+	<Card>
+		<dl className="flex flex-col divide-y divide-line">
+			{ROWS.map(({ key, label, format }) => {
+				const value = details[key];
+				const display =
+					value === null || value === undefined || value === ""
+						? "n/a"
+						: format
+						? format(value)
+						: value;
+				return (
+					<div
+						key={key}
+						className="flex items-center justify-between gap-4 py-2.5 text-sm first:pt-0 last:pb-0"
+					>
+						<dt className="text-secondary">{label}</dt>
+						<dd className="min-w-0 truncate text-right font-mono font-medium text-fg">
+							{display}
+						</dd>
+					</div>
+				);
+			})}
+		</dl>
+	</Card>
+);
 
 export default Details;

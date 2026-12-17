@@ -1,109 +1,128 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
+import { toast } from "react-toastify";
+import { submitOrder } from "../../../lib/api";
+import { Button, Field, controlClasses } from "../../../components/ui";
 import Search from "./Search";
-import { toast, ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 import StockContext from "../context/StockContext";
-import { useContext } from "react";
 
-const Header = ({ stockDetails }) => {
-	const [quantity, setQuantity] = useState(0);
+const quantityErrorFor = (raw) => {
+	const trimmed = String(raw ?? "").trim();
+	if (!trimmed) return "Enter a quantity.";
+	const parsed = Number(trimmed);
+	if (!Number.isInteger(parsed) || parsed <= 0) {
+		return "Quantity must be a whole number greater than zero.";
+	}
+	return null;
+};
+
+const Header = ({ name }) => {
 	const { stockSymbol } = useContext(StockContext);
+	const [side, setSide] = useState("buy");
+	const [quantity, setQuantity] = useState("");
+	const [error, setError] = useState(null);
+	const [pending, setPending] = useState(false);
 
-	const handleQuantityChange = (e) => {
-		const newQuantity = parseInt(e.target.value, 10);
-		setQuantity(isNaN(newQuantity) ? 0 : newQuantity);
+	const validationError = quantityErrorFor(quantity);
+	const disabled = Boolean(validationError) || pending;
+
+	const handleQuantityChange = (event) => {
+		const next = event.target.value;
+		setQuantity(next);
+		setError(quantityErrorFor(next));
 	};
 
-	const handleMarketBuy = () => {
-		executeOrder("buy");
-	};
-
-	const handleMarketSell = () => {
-		executeOrder("sell");
-	};
-
-	const executeOrder = async (side) => {
-		if (!Number.isFinite(quantity) || quantity <= 0) {
-			toast.error("Enter a valid quantity first");
+	const placeOrder = async (nextSide) => {
+		const invalid = quantityErrorFor(quantity);
+		if (invalid) {
+			setError(invalid);
 			return;
 		}
-		const options = {
-			method: "POST",
-			headers: {
-				accept: "application/json",
-				"APCA-API-KEY-ID": import.meta.env.VITE_ALPACA_API_KEY,
-				"APCA-API-SECRET-KEY": import.meta.env
-					.VITE_ALPACA_API_SECRET,
-			},
-			body: JSON.stringify({
-				side,
+		if (pending) return;
+		setPending(true);
+		try {
+			await submitOrder({
+				side: nextSide,
 				type: "market",
 				time_in_force: "day",
 				symbol: stockSymbol,
-				qty: quantity.toString(),
-			}),
-		};
-
-		try {
-			const response = await fetch(
-				"https://paper-api.alpaca.markets/v2/orders",
-				options
+				qty: String(Number(String(quantity).trim())),
+			});
+			toast.success(
+				`${nextSide === "buy" ? "Buy" : "Sell"} order for ${stockSymbol} placed.`
 			);
-			const data = await response.json();
-
-			if (!response.ok) {
-				toast.error(data.message || "Order failed");
-			} else if (data.message) {
-				toast.error(data.message);
-			} else {
-				toast.success(`Order ${side} placed successfully!`);
-			}
-		} catch (error) {
-			console.error("Error submitting order:", error);
-			toast.error("Error submitting order. Please try again.");
+			setQuantity("");
+			setError(null);
+		} catch (err) {
+			toast.error(
+				err && err.message
+					? `Order failed: ${err.message}`
+					: "Order failed. Please try again."
+			);
+		} finally {
+			setPending(false);
 		}
 	};
 
+	const handleSubmit = (event) => {
+		event.preventDefault();
+		placeOrder(side);
+	};
+
 	return (
-		<>
-			<div className="xl:px-32 flex justify-between items-center">
-				<div>
-					<h1 className="text-5xl">{stockDetails.name}</h1>
-					<Search />
-				</div>
-				<div className="grid grid-flow-col grid-rows-none  space-x-4">
-					<button
-						className="bg-green-500 text-white px-4 py-2 rounded-md"
-						onClick={handleMarketBuy}
-					>
-						Market Buy
-					</button>
-					<button
-						className="bg-red-500 text-white px-4 py-2 rounded-md"
-						onClick={handleMarketSell}
-					>
-						Market Sell
-					</button>
-					<input
-						type="number"
-						placeholder="Quantity"
-						className="rounded-lg bg-slate-600 p-2 w-24"
-						onChange={handleQuantityChange}
-					></input>
-				</div>
+		<section className="flex flex-wrap items-start justify-between gap-6">
+			<div className="min-w-0 flex-1">
+				<Search />
+				<p className="mt-2 truncate text-sm text-secondary">{name || "n/a"}</p>
 			</div>
-			<ToastContainer
-				position="bottom-right"
-				autoClose={5000}
-				hideProgressBar={false}
-				newestOnTop={false}
-				closeOnClick
-				rtl={false}
-				pauseOnFocusLoss
-				draggable
-				pauseOnHover
-			/>
-		</>
+			<form
+				onSubmit={handleSubmit}
+				className="flex w-full max-w-md flex-col gap-3 rounded-lg border border-line bg-card p-4 sm:w-72"
+			>
+				<div
+					role="group"
+					aria-label="Order side"
+					className="grid grid-cols-2 gap-1 rounded-md border border-line bg-deep p-1"
+				>
+					{["buy", "sell"].map((value) => (
+						<button
+							key={value}
+							type="button"
+							aria-pressed={side === value}
+							onClick={() => setSide(value)}
+							className={`h-9 rounded-md border text-sm font-medium capitalize transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${side === value ? "border-accent bg-raised text-fg" : "border-transparent text-secondary hover:text-fg"}`}
+						>
+							{value}
+						</button>
+					))}
+				</div>
+				<Field
+					label={`Quantity (${stockSymbol})`}
+					htmlFor="order-quantity"
+					error={error || undefined}
+				>
+					<input
+						id="order-quantity"
+						type="number"
+						min="1"
+						step="1"
+						inputMode="numeric"
+						placeholder="0"
+						value={quantity}
+						onChange={handleQuantityChange}
+						className={controlClasses}
+					/>
+				</Field>
+				<Button
+					type="submit"
+					variant={side === "buy" ? "primary" : "secondary"}
+					disabled={disabled}
+					loading={pending}
+					className="w-full"
+				>
+					{side === "buy" ? "Buy" : "Sell"} {stockSymbol}
+				</Button>
+			</form>
+		</section>
 	);
 };
 

@@ -1,34 +1,48 @@
 import React from "react";
 import { Auth0Provider } from "@auth0/auth0-react";
-import { BrowserRouter as Router } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 import { createRoot } from "react-dom/client";
-import AppRoutes from "./AppRoutes";
-import "./index.css";
-import ContextProvider from "./MainDashboard/contexts/ContextProvider";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import { Analytics } from "@vercel/analytics/react";
-import { AUTH0_DOMAIN, AUTH0_CLIENT_ID } from "./config";
 import { SpeedInsights } from "@vercel/speed-insights/react";
+import AppRoutes from "./AppRoutes";
+import ContextProvider from "./MainDashboard/contexts/ContextProvider";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { auth0ClientId, auth0Domain } from "./config";
+import "./index.css";
 
-const AppWrapper = () => {
-
-	return (
+const AppWrapper = () => (
+	<ErrorBoundary>
 		<Auth0Provider
-			domain={AUTH0_DOMAIN}
-			clientId={AUTH0_CLIENT_ID}
+			domain={auth0Domain}
+			clientId={auth0ClientId}
 			authorizationParams={{
 				redirect_uri: window.location.origin,
 			}}
+			onRedirectCallback={(appState) => {
+				window.history.replaceState(
+					{},
+					document.title,
+					appState?.returnTo || "/dashboardv2"
+				);
+			}}
 		>
-			<ContextProvider>
-				<Router>
+			<BrowserRouter>
+				<ContextProvider>
 					<AppRoutes />
 					<Analytics />
 					<SpeedInsights />
-				</Router>
-			</ContextProvider>
+				</ContextProvider>
+			</BrowserRouter>
+			<ToastContainer
+				position="bottom-right"
+				newestOnTop
+				theme="colored"
+			/>
 		</Auth0Provider>
-	);
-};
+	</ErrorBoundary>
+);
 
 const root = createRoot(document.getElementById("root"));
 root.render(<AppWrapper />);

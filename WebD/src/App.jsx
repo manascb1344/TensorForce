@@ -1,33 +1,32 @@
-import styles from "./style";
-import { Billing, Business, CardDeal, Clients, CTA, Footer, Navbar, Stats, Testimonials, Hero } from "./components";
+import React, { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { Footer, Navbar, Hero, Features, Product, Workflow, Models, FinalCta } from "./components";
 
-const App = () => (
-  <div className="bg-primary w-full overflow-hidden">
-    <div className={`${styles.paddingX} ${styles.flexCenter}`}>
-      <div className={`${styles.boxWidth}`}>
-        <Navbar />
-      </div>
-    </div>
+const App = () => {
+  const location = useLocation();
 
-    <div className={`bg-primary ${styles.flexStart}`}>
-      <div className={`${styles.boxWidth}`}>
+  useEffect(() => {
+    if (!location.hash) return;
+    const el = document.querySelector(location.hash);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [location]);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-page">
+      <Navbar />
+      <main className="flex-1">
         <Hero />
-      </div>
+        <Features />
+        <Product />
+        <Workflow />
+        <Models />
+        <FinalCta />
+      </main>
+      <Footer />
     </div>
-    
-    <div className={`bg-primary ${styles.paddingX} ${styles.flexCenter}`}>
-      <div className={`${styles.boxWidth}`}>
-        <Stats />
-        <Business />
-        <Billing />
-        <CardDeal />
-        <Testimonials />
-        <Clients />
-        <CTA />
-        <Footer />
-      </div>
-    </div>
-  </div>
-);
+  );
+};
 
 export default App;

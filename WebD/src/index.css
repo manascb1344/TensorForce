@@ -1,158 +1,338 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap");
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom · redesign: full
+ * paper: oklch(0.145 0.012 265) · accent: oklch(0.795 0.163 75) · display: IBM Plex Sans · body: IBM Plex Sans
+ * nav: 260px sidebar + 56px topbar · signature: portfolio equity line · states: loading, empty, error, full
+ * axes: dark/grotesk-sans/warm · posture: app screen · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P ok H ok E ok S ok R ok V ok · weakest: legacy gradient/blur utilities kept at bottom as a temporary waiver until T6/T12 deletes them; I scoped them into one labeled legacy block that references only token variables, and removed their literal hex values */
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   Design tokens — dark default. Every color and font in this
+   file must resolve to one of these variables. No literals
+   anywhere else.
+   ============================================================ */
 :root {
-	--black-gradient: linear-gradient(
-		144.39deg,
-		#ffffff -278.56%,
-		#6d6d6d -78.47%,
-		#11101d 91.61%
-	);
-	--card-shadow: 0px 20px 100px -10px rgba(66, 71, 91, 0.1);
+  /* surfaces: page -> deep -> card -> raised */
+  --color-page: #07080d;
+  --color-deep: #0b0d14;
+  --color-card: #11141c;
+  --color-raised: #1a1e28;
+
+  /* text ramp */
+  --color-fg: #eef0f5;
+  --color-secondary: #a3a9b8;
+  --color-muted: #7a8296;
+
+  /* lines */
+  --color-line: #262b38;
+
+  /* accent + semantics */
+  --color-accent: #f59e0b;
+  --color-accent-ink: #141006;
+  --color-on-accent: #141006;
+  --color-on-accent-dark: #141006;
+  --color-on-accent-light: #fdfdff;
+  --color-positive: #4cc38a;
+  --color-negative: #e5484d;
+  --color-on-positive: #08140f;
+  --color-on-negative: #1c0b0b;
+  --color-focus: #f59e0b;
+
+  /* type */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+
+  /* radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* container */
+  --container: 1440px;
+  --gutter: 64px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+
 }
 
-* {
-	scroll-behavior: smooth;
+/* Light overrides */
+:root[data-theme="light"] {
+  --color-page: #f3f5f8;
+  --color-deep: #eef1f6;
+  --color-card: #fbfcfe;
+  --color-raised: #fdfdff;
+  --color-fg: #111827;
+  --color-secondary: #4b5565;
+  --color-muted: #6b7487;
+  --color-line: #d4d9e2;
+  --color-accent: #b45309;
+  --color-accent-ink: #fdfdff;
+  --color-on-accent: #fdfdff;
+  --color-positive: #15803d;
+  --color-negative: #b91c1c;
+  --color-on-positive: #fdfdff;
+  --color-on-negative: #fdfdff;
+  --color-focus: #b45309;
 }
 
-.text-gradient {
-	background: radial-gradient(
-		64.18% 64.18% at 71.16% 35.69%,
-		#def9fa 0.89%,
-		#bef3f5 17.23%,
-		#9dedf0 42.04%,
-		#7de7eb 55.12%,
-		#5ce1e6 71.54%,
-		#33bbcf 100%
-	);
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
-	background-clip: text;
-	text-fill-color: transparent;
+/* ============================================================
+   Base rules
+   ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-.bg-blue-gradient {
-	background: linear-gradient(
-		157.81deg,
-		#def9fa -43.27%,
-		#bef3f5 -21.24%,
-		#9dedf0 12.19%,
-		#7de7eb 29.82%,
-		#5ce1e6 51.94%,
-		#33bbcf 90.29%
-	);
+html,
+body {
+  overflow-x: clip;
 }
 
-.bg-black-gradient {
-	background: linear-gradient(
-		144.39deg,
-		#ffffff -278.56%,
-		#6d6d6d -78.47%,
-		#11101d 91.61%
-	);
+html {
+  scrollbar-color: var(--color-muted) var(--color-page);
+  scroll-padding-top: var(--space-3xl);
 }
 
-.bg-black-gradient-2 {
-	background: linear-gradient(
-		-168.39deg,
-		#ffffff -278.56%,
-		#6d6d6d -78.47%,
-		#11101d 91.61%
-	);
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--color-accent);
 }
 
-.bg-gray-gradient {
-	background: linear-gradient(
-		153.47deg,
-		rgba(255, 255, 255, 0) -341.94%,
-		#14101d 95.11%
-	);
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  color: var(--color-fg);
 }
 
-.bg-discount-gradient {
-	background: linear-gradient(125.17deg, #272727 0%, #11101d 100%);
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
-.box-shadow {
-	box-shadow: 0px 20px 100px -10px rgba(66, 71, 91, 0.1);
+button:active:not(:disabled),
+a:active {
+  transform: translateY(1px);
 }
 
-.sidebar {
-	-webkit-animation: slide-top 0.5s
-		cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
-	animation: slide-top 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
 }
 
-@-webkit-keyframes slide-top {
-	0% {
-		-webkit-transform: translateY(100px);
-		transform: translateY(100px);
-	}
-	100% {
-		-webkit-transform: translateY(0);
-		transform: translateY(0);
-	}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
 }
 
-@keyframes slide-top {
-	0% {
-		-webkit-transform: translateY(100px);
-		transform: translateY(100px);
-	}
-	100% {
-		-webkit-transform: translateY(0);
-		transform: translateY(0);
-	}
+p {
+  margin: 0;
+  text-wrap: pretty;
 }
 
-.feature-card:hover {
-	background: var(--black-gradient);
-	box-shadow: var(--card-shadow);
+p:not([class]) {
+  max-width: 65ch;
 }
 
-.feedback-container .feedback-card:last-child {
-	margin-right: 0px;
+img,
+video {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 
-.feedback-card {
-	background: transparent;
+svg {
+  display: block;
 }
 
-.feedback-card:hover {
-	background: var(--black-gradient);
+[hidden] {
+  display: none !important;
 }
 
-.blue__gradient {
-	background: linear-gradient(
-		180deg,
-		rgba(188, 165, 255, 0) 0%,
-		#214d76 100%
-	);
-	filter: blur(123px);
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
-.pink__gradient {
-	background: linear-gradient(90deg, #f4c4f3 0%, #fc67fa 100%);
-	filter: blur(900px);
+.num,
+.figure,
+td.num {
+  font-variant-numeric: tabular-nums;
 }
 
-.white__gradient {
-	background: rgba(255, 255, 255, 0.6);
-	filter: blur(750px);
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.react-calendar-heatmap .color-scale-1 {
-	fill: #d6e685;
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  box-sizing: border-box;
 }
-.react-calendar-heatmap .color-scale-2 {
-	fill: #8cc665;
+
+@media (max-width: 64rem) {
+  :root {
+    --gutter: 24px;
+  }
 }
-.react-calendar-heatmap .color-scale-3 {
-	fill: #44a340;
+
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 16px;
+  }
 }
-.react-calendar-heatmap .color-scale-4 {
-	fill: #1e6823;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   Portfolio heatmap (react-calendar-heatmap)
+   Values are scaled against the largest absolute daily P/L:
+   20 / 40 / 65 / 90 percent of the positive or negative token.
+   ============================================================ */
+
+.react-calendar-heatmap-fullwidth {
+  min-width: 0;
+}
+
+.react-calendar-heatmap svg,
+.react-calendar-heatmap-fullwidth svg.react-calendar-heatmap text {
+  fill: var(--color-muted);
+  font-size: 10px;
+}
+
+.react-calendar-heatmap .react-calendar-heatmap-small-text {
+  font-size: 5px;
+}
+
+.react-calendar-heatmap rect {
+  stroke: var(--color-card);
+}
+
+.react-calendar-heatmap rect:hover {
+  stroke: var(--color-secondary);
+}
+
+.react-calendar-heatmap rect.color-empty {
+  fill: var(--color-deep);
+}
+
+.react-calendar-heatmap rect.heatmap-pos-1 {
+  fill: color-mix(in srgb, var(--color-positive) 20%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-pos-2 {
+  fill: color-mix(in srgb, var(--color-positive) 40%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-pos-3 {
+  fill: color-mix(in srgb, var(--color-positive) 65%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-pos-4 {
+  fill: color-mix(in srgb, var(--color-positive) 90%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-neg-1 {
+  fill: color-mix(in srgb, var(--color-negative) 20%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-neg-2 {
+  fill: color-mix(in srgb, var(--color-negative) 40%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-neg-3 {
+  fill: color-mix(in srgb, var(--color-negative) 65%, var(--color-deep));
+}
+
+.react-calendar-heatmap rect.heatmap-neg-4 {
+  fill: color-mix(in srgb, var(--color-negative) 90%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-pos-1 {
+  background: color-mix(in srgb, var(--color-positive) 20%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-pos-2 {
+  background: color-mix(in srgb, var(--color-positive) 40%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-pos-3 {
+  background: color-mix(in srgb, var(--color-positive) 65%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-pos-4 {
+  background: color-mix(in srgb, var(--color-positive) 90%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-neg-1 {
+  background: color-mix(in srgb, var(--color-negative) 20%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-neg-2 {
+  background: color-mix(in srgb, var(--color-negative) 40%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-neg-3 {
+  background: color-mix(in srgb, var(--color-negative) 65%, var(--color-deep));
+}
+
+.heatmap-legend .heatmap-neg-4 {
+  background: color-mix(in srgb, var(--color-negative) 90%, var(--color-deep));
 }

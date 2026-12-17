@@ -1,132 +1,155 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { ToastContainer, toast } from "react-toastify";
-import { Header } from "../components";
-import { API_BASE_URL } from "../../config";
+import { toast } from "react-toastify";
+import * as api from "../../lib/api";
+import { currency } from "../../lib/format";
+import { getModelMetric } from "../../lib/mappers";
+import useApi from "../../hooks/useApi";
+import {
+  Button,
+  Card,
+  PageHeader,
+  StateMessage,
+} from "../../components/ui";
 
 const Shop = () => {
-	const { user, isLoading } = useAuth0();
-	const [modelDetails, setModelDetails] = useState([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState(null);
+  const { user } = useAuth0();
+  const email = user?.email;
+  const [pendingId, setPendingId] = useState(null);
 
-	const handlePlaceOrder = async (model_id) => {
-		// Fetch the API Key and Secret Key from the backend
-		const response = await fetch(
-			`${API_BASE_URL}/api/keys/${encodeURIComponent(user.email)}`
-		);
-		const data = await response.json();
-		const { apiKey, apiSecretKey } = data;
+  const fetcher = useCallback(
+    (signal) =>
+      Promise.all([
+        api.fetchModels(signal),
+        email ? api.getKeys(email, signal) : Promise.resolve(null),
+      ]).then(([models, keys]) => ({ models, keys })),
+    [email]
+  );
+  const { data, loading, error, retry } = useApi(fetcher, [email]);
 
-		// Check if the user has already bought this model
-		const buyersResponse = await fetch(
-			`${API_BASE_URL}/api/models/buyers/${model_id}`
-		);
-		const buyersData = await buyersResponse.json();
+  const models = Array.isArray(data?.models?.modeldetails)
+    ? data.models.modeldetails
+    : Array.isArray(data?.models)
+      ? data.models
+      : [];
 
-		const hasBought = buyersData.some(
-			(buyer) => buyer.apiKey === apiKey
-		);
+  const apiKey = data?.keys?.apiKey ?? null;
+  const apiSecretKey = data?.keys?.apiSecretKey ?? null;
+  const hasCredentials = Boolean(apiKey && apiSecretKey);
 
-		if (hasBought) {
-			console.log("User has already bought this model");
-			toast.error("You've already bought this model");
-			return;
-		}
+  const handleGetModel = async (model) => {
+    if (!email) {
+      toast.error("Sign in to get a model.");
+      return;
+    }
+    if (!hasCredentials) {
+      toast.error(
+        "Set your Alpaca API credentials on the Profile page before getting a model."
+      );
+      return;
+    }
+    setPendingId(model.model_id);
+    try {
+      const buyers = await api.getBuyers(model.model_id);
+      const buyerList = Array.isArray(buyers) ? buyers : [];
+      const alreadyOwned = buyerList.some(
+        (buyer) => buyer && buyer.apiKey === apiKey
+      );
+      if (alreadyOwned) {
+        toast.error("You already own this model.");
+        return;
+      }
+      await api.addBuyer(model.model_id, { apiKey, apiSecretKey });
+      toast.success(
+        `"${model.model_name ?? "Model"}" added to your account.`
+      );
+    } catch (err) {
+      toast.error(
+        err?.message || "Could not complete the purchase. Try again."
+      );
+    } finally {
+      setPendingId(null);
+    }
+  };
 
-		// Send the model_id, API Key, and Secret Key back to the backend
-		const orderResponse = await fetch(
-			`${API_BASE_URL}/api/models/buyers/add/${model_id}`,
-			{
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({ apiKey, apiSecretKey }),
-			}
-		);
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
+      <PageHeader
+        title="Shop"
+        description="Browse models contributed to the marketplace and add one to your account."
+      />
 
-		if (orderResponse.ok) {
-			console.log("Order placed successfully");
-			toast.success("Order Placed Successfully");
-		} else {
-			console.error("Error placing order");
-		}
-	};
+      {loading && <StateMessage state="loading" />}
 
-	useEffect(() => {
-		const fetchModelDetails = async () => {
-			try {
-				const response = await fetch(
-					`${API_BASE_URL}/api/fetchModelDetails`
-				);
-				const data = await response.json();
+      {!loading && error && (
+        <StateMessage
+          state="error"
+          title="Could not load models"
+          message={error.message}
+          onRetry={retry}
+        />
+      )}
 
-				if (data.success) {
-					setModelDetails(data.modeldetails);
-				} else {
-					setError(data.message);
-				}
+      {!loading && !error && models.length === 0 && (
+        <StateMessage
+          state="empty"
+          title="No models listed"
+          message="No models have been contributed to the marketplace yet."
+        />
+      )}
 
-				setLoading(false);
-			} catch {
-				setError("Internal server error");
-				setLoading(false);
-			}
-		};
-
-		fetchModelDetails();
-	}, []);
-
-	if (isLoading || !user) {
-		return <div>Loading</div>;
-	}
-
-	return (
-		<div className="m-2 md:m-10 mt-24 p-2 md:p-10 bg-secondary-dark-bg rounded-3xl">
-			<Header title="Shop" />
-
-			{loading && <p>Loading...</p>}
-			{error && <p>Error: {error}</p>}
-
-			{!loading && !error && (
-				<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-					{modelDetails.map((model) => (
-						<div key={model.model_id} className="bg-white p-6 rounded-lg shadow-md">
-							<h2 className="text-xl font-bold mb-2">{model.model_name}</h2>
-							<p className="text-gray-600 mb-4">{model.description}</p>
-							<div className="flex justify-between items-center mb-4">
-								<span className="text-lg font-semibold">${model.price}</span>
-								<div>
-									<span className="mr-2">
-										Accuracy:{" "}
-										{(model.performance_metrics || []).find(
-											(m) => m.metric_name === "accuracy"
-										)?.value ?? "N/A"}
-										%
-									</span>
-									<span>
-										Precision:{" "}
-										{(model.performance_metrics || []).find(
-											(m) => m.metric_name === "precision"
-										)?.value ?? "N/A"}
-										%
-									</span>
-								</div>
-							</div>
-							<button
-								className="w-full bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-								onClick={() => handlePlaceOrder(model.model_id)}
-							>
-								Place Order
-							</button>
-						</div>
-					))}
-				</div>
-			)}
-			<ToastContainer />
-		</div>
-	);
+      {!loading && !error && models.length > 0 && (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {models.map((model) => {
+            const accuracy = getModelMetric(model, "accuracy");
+            const precision = getModelMetric(model, "precision");
+            const isPending = pendingId === model.model_id;
+            const description =
+              typeof model.description === "string" && model.description.trim()
+                ? model.description
+                : "No description provided.";
+            return (
+              <Card
+                as="li"
+                key={model.model_id ?? model.model_name}
+                className="flex flex-col gap-3 p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-base font-semibold text-fg">
+                    {model.model_name ?? "Untitled model"}
+                  </h2>
+                  <p className="num shrink-0 text-sm text-fg">
+                    {currency(model.price)}
+                  </p>
+                </div>
+                <p className="text-sm text-secondary">{description}</p>
+                <dl className="flex gap-6 text-sm">
+                  <div>
+                    <dt className="text-muted">Accuracy</dt>
+                    <dd className="num text-fg">{accuracy}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Precision</dt>
+                    <dd className="num text-fg">{precision}</dd>
+                  </div>
+                </dl>
+                <div className="mt-auto pt-1">
+                  <Button
+                    onClick={() => handleGetModel(model)}
+                    disabled={pendingId !== null}
+                    loading={isPending}
+                    className="w-full"
+                  >
+                    Get model
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 };
 
 export default Shop;

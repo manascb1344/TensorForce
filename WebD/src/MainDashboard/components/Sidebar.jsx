@@ -1,84 +1,139 @@
-import React from "react";
-import { Link, NavLink } from "react-router-dom";
-import { MdOutlineCancel } from "react-icons/md";
-import Tippy from "@tippyjs/react";
-import "tippy.js/dist/tippy.css";
-import { links } from "../data/dummy";
+import React, { useEffect } from "react";
+import { NavLink, Link } from "react-router-dom";
+import { navigationGroups } from "../../constants/navigation";
+import { BrandMark } from "../../components/ui";
 import { useStateContext } from "../contexts/ContextProvider";
 
-const Sidebar = () => {
-	const { activeMenu, setActiveMenu, screenSize, currentColor } =
-		useStateContext();
+const SIDEBAR_WIDTH = 260;
 
-	const handleCloseSidebar = () => {
-		if (activeMenu && screenSize <= 900) {
+const navLinkClass = ({ isActive }) =>
+	[
+		"group relative flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm",
+		"transition-colors duration-150 ease-out",
+		"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+		isActive
+			? "bg-raised text-fg font-medium"
+			: "text-secondary hover:bg-raised hover:text-fg",
+	].join(" ");
+
+const NavLinkItem = ({ label, to, icon: Icon, match, onClick }) => (
+	<NavLink
+		to={to}
+		end={Array.isArray(match)}
+		className={navLinkClass}
+		onClick={onClick}
+		isActive={(location, link) =>
+			!!match?.some(
+				(path) =>
+					location.pathname === path ||
+					location.pathname.startsWith(`${path}/`)
+			)
+		}
+	>
+		{({ isActive }) => (
+			<>
+				<span
+					aria-hidden="true"
+					className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full ${
+						isActive ? "bg-accent" : "bg-transparent"
+					}`}
+				/>
+				<Icon size={18} className="shrink-0" aria-hidden="true" />
+				<span className="truncate">{label}</span>
+			</>
+		)}
+	</NavLink>
+);
+
+const Sidebar = () => {
+	const { activeMenu, setActiveMenu } = useStateContext();
+
+	const closeOnMobile = () => {
+		if (typeof window !== "undefined" && window.innerWidth < 1024) {
 			setActiveMenu(false);
 		}
 	};
 
-	const activeLink =
-		"flex items-center gap-5 pl-4 pt-3 pb-2.5 rounded-lg text-white text-md m-2";
-	const normalLink =
-		"flex items-center gap-5 pl-4 pt-3 pb-2.5 rounded-lg text-md text-gray-700 dark:text-gray-200 dark:hover:text-black hover:bg-light-gray m-2";
+	useEffect(() => {
+		if (!activeMenu) return undefined;
+		const handleKeyDown = (event) => {
+			if (event.key === "Escape" && window.innerWidth < 1024) {
+				setActiveMenu(false);
+			}
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, [activeMenu, setActiveMenu]);
 
 	return (
-		<div className="ml-3 h-screen md:overflow-hidden overflow-auto md:hover:overflow-auto pb-10">
-			{activeMenu && (
-				<>
-					<div className="flex justify-between items-center">
-						<Link
-							to="/dashboardv2"
-							onClick={handleCloseSidebar}
-							className="items-center gap-3 ml-3 mt-4 flex text-xl font-extrabold tracking-tight dark:text-white text-slate-900"
+		<>
+			<div
+				aria-hidden="true"
+				onClick={closeOnMobile}
+				className={`fixed inset-0 z-40 bg-page opacity-70 lg:hidden ${
+					activeMenu ? "block" : "hidden"
+				}`}
+			/>
+			<aside
+				aria-label="Dashboard navigation"
+				className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-line bg-card lg:z-30 ${
+					activeMenu
+						? "translate-x-0"
+						: "-translate-x-full lg:translate-x-0"
+				}`}
+				style={{ width: SIDEBAR_WIDTH }}
+			>
+				<div className="flex h-14 shrink-0 items-center border-b border-line px-4">
+					<Link
+						to="/dashboardv2"
+						onClick={closeOnMobile}
+						className="inline-flex items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					>
+						<BrandMark />
+					</Link>
+					<button
+						type="button"
+						onClick={() => setActiveMenu(false)}
+						aria-label="Close navigation"
+						className="ml-auto rounded-md p-2 text-secondary hover:bg-raised hover:text-fg lg:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					>
+						<svg
+							aria-hidden="true"
+							width="18"
+							height="18"
+							viewBox="0 0 18 18"
+							fill="none"
 						>
-							<img
-								src="/logo2.png"
-								alt="Description of the image"
-								width="50"
-								height="50"
+							<path
+								d="M4 4l10 10M14 4L4 14"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinecap="round"
 							/>
-							<span>TensorForce</span>
-						</Link>
-						<Tippy content="Menu" placement="bottom">
-							<button
-								type="button"
-								onClick={() =>
-									setActiveMenu((prevActiveMenu) => !prevActiveMenu)
-								}
-								className="text-xl rounded-full p-3 hover:bg-light-gray mt-4 block md:hidden"
-							>
-								<MdOutlineCancel />
-							</button>
-						</Tippy>
-					</div>
-					<div className="mt-10">
-						{links.map((item) => (
-							<div key={item.title}>
-								<p className="text-gray-400 m-3 mt-4 uppercase">
-									{item.title}
-								</p>
-								{item.links.map((link) => (
-									<NavLink
-										to={`/dashboardv2/${link.name}`}
-										key={link.name}
-										style={({ isActive }) => ({
-											backgroundColor: isActive ? currentColor : "",
-										})}
-										onClick={handleCloseSidebar}
-										className={({ isActive }) =>
-											isActive ? activeLink : normalLink
-										}
-									>
-										{link.icon}
-										<span className="capitalize">{link.name}</span>
-									</NavLink>
+						</svg>
+					</button>
+				</div>
+				<nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 pt-4">
+					{navigationGroups.map((group) => (
+						<div key={group.id} className="mb-6 last:mb-0">
+							<p className="mb-2 px-3 text-xs text-muted">
+								{group.title}
+							</p>
+							<ul className="flex flex-col gap-1">
+								{group.links.map((link) => (
+									<li key={link.label}>
+										<NavLinkItem
+											{...link}
+											onClick={closeOnMobile}
+										/>
+									</li>
 								))}
-							</div>
-						))}
-					</div>
-				</>
-			)}
-		</div>
+							</ul>
+						</div>
+					))}
+				</nav>
+			</aside>
+		</>
 	);
 };
 

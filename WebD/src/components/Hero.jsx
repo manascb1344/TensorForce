@@ -1,70 +1,62 @@
 import React from "react";
-import styles from "../style";
-import GetStarted from "./GetStarted";
-import Button from "./Button";
-import Lottie from "react-lottie";
-import animationData from "../assets/zljP1VcNa6.json";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth0 } from "@auth0/auth0-react";
+import Button from "./ui/Button";
 
 const Hero = () => {
-  const defaultOptions = {
-    loop: true,
-    autoplay: true,
-    animationData: animationData,
-    rendererSettings: {
-      preserveAspectRatio: "xMidYMid slice",
-    },
+  const { isAuthenticated, isLoading } = useAuth0();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const openDashboard = () => {
+    if (isAuthenticated) {
+      navigate("/dashboardv2");
+    } else {
+      navigate("/login", {
+        state: { from: { pathname: "/dashboardv2" } },
+      });
+    }
   };
+
+  const exploreFeatures = () => {
+    document
+      .getElementById("features")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <section
-      id="home"
-      className={`flex md:flex-row flex-col ${styles.paddingY}`}
-    >
-      <div
-        className={`flex-1 ${styles.flexStart} flex-col xl:px-0 sm:px-16 px-6`}
-      >
-        <div className="flex flex-row items-center py-[6px] px-4 bg-discount-gradient rounded-[10px] mb-2">
-          <p className={`${styles.paragraph} ml-2`}>
-            <span className="text-white">Free </span>
-            Trial for <span className="text-white">1 Month </span>
-          </p>
-        </div>
-
-        <div className="flex flex-row justify-between items-center w-full">
-          <h1 className="flex-1 font-poppins font-semibold ss:text-[72px] text-[52px] text-white ss:leading-[100px] leading-[75px]">
-            The Best Way to <br className="sm:block hidden" />{" "}
-            <span className="text-gradient">Predict</span> <br />
+    <section id="home" className="container">
+      <div className="grid items-center gap-10 py-16 lg:grid-cols-2 lg:gap-16 lg:py-20">
+        <div className="flex min-w-0 flex-col gap-6">
+          <h1 className="text-3xl font-semibold leading-tight text-fg sm:text-4xl lg:text-5xl">
+            Run your models on a paper desk
           </h1>
+          <p className="max-w-prose text-secondary">
+            Review ML signals, check financials, and place paper trades in one
+            workspace.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            {!isLoading && (
+              <Button size="landing" onClick={openDashboard}>
+                Open dashboard
+              </Button>
+            )}
+            <Button size="landing" variant="secondary" onClick={exploreFeatures}>
+              Explore features
+            </Button>
+          </div>
         </div>
 
-        <h1 className="font-poppins font-semibold ss:text-[68px] text-[52px] text-white ss:leading-[100px] leading-[75px] w-full">
-          Stock Prices.
-        </h1>
-
-        <p className={`${styles.paragraph} max-w-[470px] mt-5`}>
-          Here you can find and develop your own stock prediction.
-        </p>
-
-        <div className="flex mt-4">
-          {" "}
-          {/* Add a div to wrap the buttons */}
-          <Button label="Try Now" styles="mr-2" />{" "}
-          {/* Add right margin to the first button */}
-          <Button label="Explore Features" />
+        <div className="min-w-0">
+          <img
+            src="/hero-dashboard.png"
+            alt="TensorForce dashboard showing portfolio chart and quick trade"
+            width={1440}
+            height={900}
+            fetchPriority="high"
+            className="h-auto w-full rounded-lg border border-line"
+          />
         </div>
-      </div>
-
-      <div
-        className={`flex-1 flex ${styles.flexCenter} md:my-0 my-10 relative`}
-      >
-        <Lottie options={defaultOptions} height={"100%"} width={"100%"} />
-
-        <div className="absolute z-[0] w-[40%] h-[35%] top-0 pink__gradient"></div>
-        <div className="absolute z-[1] w-[80%] h-[80%] rounded-full bottom-40 white__gradient"></div>
-        <div className="absolute z-[0] w-[50%] h-[50%] right-20 bottom-20 blue__gradient"></div>
-      </div>
-
-      <div className={`ss:hidden ${styles.flexCenter}`}>
-        <GetStarted></GetStarted>
       </div>
     </section>
   );
