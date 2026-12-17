@@ -6,6 +6,7 @@ import { getConfig } from "./config.js";
 import { generateUserIdAndSaveUser } from "./userDetails.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
+import { createCache } from "./src/utils/cache.js";
 
 const APP_DEFAULTS = {
 	logLevel: "info",
@@ -41,6 +42,7 @@ export function createApp({
 	fetchImpl = fetch,
 	logger,
 	metrics,
+	cache,
 } = {}) {
 	const cfg = resolveConfig(config);
 	const corsOrigins = Array.isArray(cfg.corsOrigins) ? cfg.corsOrigins : [];
@@ -49,6 +51,28 @@ export function createApp({
 		createLogger({ level: cfg.logLevel, service: "tensorforce-backend" });
 	const metricsEnabled = cfg.metricsEnabled !== false;
 	const metricsCollector = metrics || createMetrics();
+	const cacheEnabled = Number(cfg.cacheTtlMs) > 0;
+
+	const cacheEvent = (cacheName) => (event) => {
+		if (metricsEnabled) metricsCollector.incCache(cacheName, event);
+	};
+	let modelsCache;
+	let newsCache;
+	if (cache && typeof cache.getOrLoad === "function") {
+		modelsCache = cache;
+		newsCache = cache;
+	} else {
+		modelsCache = createCache({
+			ttlMs: cfg.cacheTtlMs,
+			maxEntries: cfg.cacheMaxEntries,
+			onEvent: cacheEvent("models"),
+		});
+		newsCache = createCache({
+			ttlMs: cacheEnabled ? cfg.newsCacheTtlMs : 0,
+			maxEntries: cfg.cacheMaxEntries,
+			onEvent: cacheEvent("news"),
+		});
+	}
 
 	const app = express();
 	app.disable("x-powered-by");
@@ -217,9 +241,14 @@ export function createApp({
 
 	app.get("/api/fetchModelDetails", async (req, res) => {
 		if (!ModelDetails) return dbUnavailable(res, "Models");
+		const cacheKey = "models:all";
+		const cacheHit = modelsCache.has(cacheKey);
 		try {
-			const docs = await ModelDetails.find();
-			const modeldetails = docs.map(stripBuyers);
+			const modeldetails = await modelsCache.getOrLoad(cacheKey, async () => {
+				const docs = await ModelDetails.find({}, { buyers: 0 });
+				return docs.map(stripBuyers);
+			});
+			res.setHeader("X-Cache", cacheHit ? "HIT" : "MISS");
 			res.status(200).json({ success: true, modeldetails });
 		} catch (error) {
 			logRouteError(req, "Error fetching ModelDetails", error);
@@ -248,6 +277,7 @@ export function createApp({
 				price,
 			});
 			await newModel.save();
+			modelsCache.delete("models:all");
 			return res.status(201).json({ message: "Model added successfully." });
 		} catch (error) {
 			logRouteError(req, "Error adding model", error);
@@ -380,6 +410,8 @@ export function createApp({
 				.status(503)
 				.json({ message: "Alpaca data credentials are not configured" });
 		}
+		const cacheKey = "news";
+		const cacheHit = newsCache.has(cacheKey);
 		const options = {
 			method: "GET",
 			headers: {
@@ -389,18 +421,27 @@ export function createApp({
 		};
 
 		try {
-			const response = await fetchImpl(
-				"https://data.alpaca.markets/v1beta1/news",
-				options
-			);
-			if (!response.ok) {
-				return res
-					.status(response.status)
-					.json({ message: "Upstream news request failed" });
-			}
-			const data = await response.json();
+			const data = await newsCache.getOrLoad(cacheKey, async () => {
+				const response = await fetchImpl(
+					"https://data.alpaca.markets/v1beta1/news",
+					options
+				);
+				if (!response.ok) {
+					const error = new Error("Upstream news request failed");
+					error.upstreamStatus = response.status;
+					error.isUpstreamError = true;
+					throw error;
+				}
+				return response.json();
+			});
+			res.setHeader("X-Cache", cacheHit ? "HIT" : "MISS");
 			return res.json(data);
 		} catch (error) {
+			if (error?.isUpstreamError) {
+				return res
+					.status(error.upstreamStatus)
+					.json({ message: "Upstream news request failed" });
+			}
 			logRouteError(req, "Error fetching news", error);
 			return res.status(500).json({ message: "Server error" });
 		}
