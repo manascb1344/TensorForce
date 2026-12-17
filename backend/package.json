@@ -5,8 +5,8 @@
 	"main": "index.js",
 	"type": "module",
 	"scripts": {
-		"test": "echo \"Error: no test specified\" && exit 1",
-		"dev": "nodemon index.js",
+		"test": "node --test",
+		"dev": "node --watch index.js",
 		"start": "node index.js"
 	},
 	"keywords": [],
@@ -16,6 +16,7 @@
 		"@alpacahq/alpaca-trade-api": "^3.0.1",
 		"cors": "^2.8.5",
 		"express": "^4.18.2",
-		"mongoose": "^8.1.0"
+		"mongoose": "^8.1.0",
+		"dotenv": "^16.4.5"
 	}
 }

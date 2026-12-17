@@ -142,6 +142,7 @@
 
 import numpy as np
 import pandas as pd
+import os
 import yfinance as yf
 import torch
 import torch.nn as nn
@@ -150,13 +151,14 @@ from lumibot.brokers import Alpaca
 from lumibot.backtesting import YahooDataBacktesting
 from lumibot.strategies.strategy import Strategy
 from datetime import datetime
+from alpaca_trade_api.rest import REST
 from dotenv import load_dotenv
 
 load_dotenv() #to load the .env file
 
 
-API_KEY = os.getenv('TRADER_API_KEY')
-API_SECRET = os.getenv('TRADER_API_KEY_SECRET')
+API_KEY = os.getenv('ALPACA_API_KEY')
+API_SECRET = os.getenv('ALPACA_API_SECRET')
 BASE_URL = "https://paper-api.alpaca.markets"
 
 ALPACA_CREDS = {
@@ -283,5 +285,5 @@ start_date = datetime(2020, 1, 1)
 end_date = datetime(2023, 12, 31)
 
 # Run backtest
-broker = Alpaca({"API_KEY": "your_api_key", "API_SECRET": "your_api_secret", "PAPER": True})  # Adjust with your Alpaca credentials
+broker = Alpaca({"API_KEY": API_KEY, "API_SECRET": API_SECRET, "PAPER": True})
 strategy.backtest(YahooDataBacktesting, start_date, end_date)

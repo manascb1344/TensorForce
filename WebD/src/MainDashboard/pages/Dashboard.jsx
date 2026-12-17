@@ -8,6 +8,7 @@ import { MdOutlineSupervisorAccount } from "react-icons/md";
 import { BsBoxSeam } from "react-icons/bs";
 import { FiBarChart } from "react-icons/fi";
 import { HiOutlineRefresh } from "react-icons/hi";
+import { SENTIMENT_API_URL } from "../../config";
 
 const Dashboard = () => {
 	const { currentColor } = useStateContext();
@@ -89,7 +90,7 @@ const Dashboard = () => {
 
 			try {
 				const response = await fetch(
-					"http://localhost:5050/get_sentiment",
+					SENTIMENT_API_URL,
 					requestOptions
 				);
 				const result = await response.text();

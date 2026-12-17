@@ -1,3 +1,4 @@
+import os
 from alpaca.trading.client import TradingClient
 from alpaca.trading.requests import MarketOrderRequest
 from alpaca.trading.enums import OrderSide, TimeInForce
@@ -15,8 +16,8 @@ app = Flask(__name__)
 
 load_dotenv()
 
-client_key = os.getenv('ALPACA_CLIENT_KEY')
-client_key_secret = os.getenv('ALPACA_CLIENT_SECRET_KEY')
+client_key = os.getenv('ALPACA_API_KEY')
+client_key_secret = os.getenv('ALPACA_API_SECRET')
 trading_client = TradingClient(client_key, client_key_secret, paper=True)
 
 @app.route('/predict_and_trade', methods=['POST'])

@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
 import "./material.css";
-import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
+import { useAuth0 } from "@auth0/auth0-react";
 import {
 	Navbar,
 	Footer,
@@ -24,6 +24,7 @@ import {
 import axios from "axios";
 import Profile from "./pages/Profile";
 import { useStateContext } from "./contexts/ContextProvider";
+import { API_BASE_URL } from "../config";
 import "./App.css";
 import CompanyFinancials from "./CompanyFinancials/CompanyFinancials";
 import Positions from "./pages/Positions";
@@ -52,7 +53,7 @@ const Dashv2 = () => {
 
 				try {
 					const response = await axios.post(
-						"https://tensorforce-backend.onrender.com/api/authenticate",
+						`${API_BASE_URL}/api/authenticate`,
 						userData
 					);
 
@@ -75,13 +76,6 @@ const Dashv2 = () => {
 	}, [isAuthenticated, user]);
 
 	return (
-		<Auth0Provider
-			domain="dev-ovhg6woj2jzt3u4i.au.auth0.com"
-			clientId="pEXH5RDJNSLcLz8VAH3Ac5kpI4b6gq8w"
-			authorizationParams={{
-				redirect_uri: window.location.origin,
-			}}
-		>
 			<div className={currentMode === "Dark" ? "dark" : ""}>
 				<div className="flex relative dark:bg-main-dark-bg">
 					{activeMenu ? (
@@ -129,7 +123,6 @@ const Dashv2 = () => {
 					</div>
 				</div>
 			</div>
-		</Auth0Provider>
 	);
 };
 

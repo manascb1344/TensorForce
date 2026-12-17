@@ -1,3 +1,4 @@
+import os
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from datetime import datetime, timedelta
@@ -13,8 +14,8 @@ load_dotenv()
 CORS(app, origins="http://localhost:5173")
 
 BASE_URL = "https://paper-api.alpaca.markets"
-API_KEY = os.getenv('TRADER_API_KEY')
-SECRET_KEY = os.getenv('TRADER_API_SECRET')
+API_KEY = os.getenv('ALPACA_API_KEY')
+SECRET_KEY = os.getenv('ALPACA_API_SECRET')
 
 api = REST(key_id=API_KEY, secret_key=SECRET_KEY, base_url=BASE_URL)
 

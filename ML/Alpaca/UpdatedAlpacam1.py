@@ -1,3 +1,4 @@
+import os
 import yfinance as yf
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
@@ -105,8 +106,8 @@ sp500_symbols = [
     "CSCO", "XOM", "BA", "HON", "VZ", "PFE", "V", "PG", "JNJ"
 ]
 
-client_key = os.getenv('TRADING_CLIENT_KEY')
-client_key_secret = os.getenv('TRADING_CLIENT_KEY_SECRET')
+client_key = os.getenv('ALPACA_API_KEY')
+client_key_secret = os.getenv('ALPACA_API_SECRET')
 trading_client = TradingClient(client_key, client_key_secret, paper=True)
 
 for symbol in sp500_symbols:

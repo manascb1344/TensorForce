@@ -1,3 +1,4 @@
+import os
 from concurrent.futures import ThreadPoolExecutor
 from lumibot.brokers import Alpaca
 from lumibot.backtesting import YahooDataBacktesting
@@ -25,8 +26,8 @@ BASE_URL = "https://paper-api.alpaca.markets"
 load_dotenv() #to load the .env file
 
 
-API_KEY = os.getenv('TRADER_API_KEY')
-API_SECRET = os.getenv('TRADER_API_KEY_SECRET')
+API_KEY = os.getenv('ALPACA_API_KEY')
+API_SECRET = os.getenv('ALPACA_API_SECRET')
 
 
 class MLTrader(Strategy):
@@ -95,7 +96,7 @@ class MLTrader(Strategy):
 
 
 client = pymongo.MongoClient(
-    "mongodb+srv://zephop:test123@cluster0.yh1mk1u.mongodb.net/?retryWrites=true&w=majority"
+    os.getenv("MONGODB_URI", "")
 )
 db = client["models"]
 collection = db["modeldetails"]

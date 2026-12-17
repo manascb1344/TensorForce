@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ToastContainer, toast } from "react-toastify";
 import { Header } from "../components";
+import { API_BASE_URL } from "../../config";
 
 const Shop = () => {
 	const { isAuthenticated, user, isLoading } = useAuth0();
@@ -12,14 +13,14 @@ const Shop = () => {
 	const handlePlaceOrder = async (model_id, email) => {
 		// Fetch the API Key and Secret Key from the backend
 		const response = await fetch(
-			`https://tensorforce-backend.onrender.com/api/keys/${user.email}`
+			`${API_BASE_URL}/api/keys/${encodeURIComponent(user.email)}`
 		);
 		const data = await response.json();
 		const { apiKey, apiSecretKey } = data;
 
 		// Check if the user has already bought this model
 		const buyersResponse = await fetch(
-			`https://tensorforce-backend.onrender.com/api/models/buyers/${model_id}`
+			`${API_BASE_URL}/api/models/buyers/${model_id}`
 		);
 		const buyersData = await buyersResponse.json();
 
@@ -35,7 +36,7 @@ const Shop = () => {
 
 		// Send the model_id, API Key, and Secret Key back to the backend
 		const orderResponse = await fetch(
-			`https://tensorforce-backend.onrender.com/api/models/buyers/add/${model_id}`,
+			`${API_BASE_URL}/api/models/buyers/add/${model_id}`,
 			{
 				method: "POST",
 				headers: {
@@ -57,7 +58,7 @@ const Shop = () => {
 		const fetchModelDetails = async () => {
 			try {
 				const response = await fetch(
-					"https://tensorforce-backend.onrender.com/api/fetchModelDetails"
+					`${API_BASE_URL}/api/fetchModelDetails`
 				);
 				const data = await response.json();
 

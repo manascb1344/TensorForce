@@ -1,3 +1,4 @@
+import os
 import yfinance as yf
 import numpy as np
 import time
@@ -9,8 +10,8 @@ from alpaca.trading.enums import OrderSide, TimeInForce
 from dotenv import load_dotenv
 
 load_dotenv()
-client_key = os.getenv('TRADING_CLIENT_KEY')
-client_key_secret = os.getenv('TRADING_CLIENT_KEY_SECRET')
+client_key = os.getenv('ALPACA_API_KEY')
+client_key_secret = os.getenv('ALPACA_API_SECRET')
 trading_client = TradingClient(client_key, client_key_secret, paper=True)
 
 symb = "SPY"

@@ -1,21 +1,6 @@
 import mongoose from "mongoose";
 
-const customersUri =
-	"mongodb+srv://customers:c2CyQh1vB8XyNqC5@cluster0.yh1mk1u.mongodb.net/customers";
-const customersConnection = mongoose.createConnection(customersUri, {
-	useNewUrlParser: true,
-	useUnifiedTopology: true,
-});
-
-customersConnection.on("connected", () => {
-	console.log("Customers Database Connected");
-});
-
-customersConnection.on("error", (error) => {
-	console.error("Error connecting to Customers Database:", error);
-});
-
-const userDetailsSchema = new mongoose.Schema({
+export const userDetailsSchema = new mongoose.Schema({
 	user: [
 		{
 			user_id: { type: Number, unique: true },
@@ -44,52 +29,58 @@ const userDetailsSchema = new mongoose.Schema({
 	],
 });
 
-const UserDetails = customersConnection.model(
-	"UserDetails",
-	userDetailsSchema
-);
+export const createUserDetailsModel = (uri) => {
+	const connection = mongoose.createConnection(uri, {
+		serverSelectionTimeoutMS: 10000,
+	});
 
-const getNextUserId = async () => {
-	try {
-		const result = await UserDetails.find()
-			.sort({ "user.user_id": -1 })
-			.limit(1);
+	connection.on("connected", () => {
+		console.log("Customers Database Connected");
+	});
 
-		if (
-			result &&
-			result.length > 0 &&
-			result[0].user &&
-			result[0].user.length > 0
-		) {
-			const lastUserId = result[0].user[0].user_id;
-			return lastUserId + 1;
-		} else {
-			return 1;
-		}
-	} catch (error) {
-		console.error("Error generating user_id:", error);
-		throw error;
-	}
+	connection.on("error", (error) => {
+		console.error("Error connecting to Customers Database:", error);
+	});
+
+	return {
+		connection,
+		model: connection.model("UserDetails", userDetailsSchema),
+	};
 };
 
-const generateUserIdAndSaveUser = async (userData) => {
-	const user_id = await getNextUserId();
+export const getNextUserId = async (UserDetails) => {
+	const result = await UserDetails.find()
+		.sort({ "user.user_id": -1 })
+		.limit(1);
+
+	if (
+		result &&
+		result.length > 0 &&
+		result[0].user &&
+		result[0].user.length > 0
+	) {
+		return result[0].user[0].user_id + 1;
+	}
+	return 1;
+};
+
+export const generateUserIdAndSaveUser = async (UserDetails, userData = {}) => {
+	const user_id = await getNextUserId(UserDetails);
+	// Only accept known profile fields; never let the request override user_id or balance.
 	const newUser = {
 		user_id,
 		balance: 0,
-		...userData,
+		username: userData.username,
+		email: userData.email,
+		apiKey: userData.apiKey,
+		apiSecretKey: userData.apiSecretKey,
 	};
 
 	if (!newUser.username) {
 		newUser.username = `user${user_id}`;
 	}
 
-	try {
-		const createdUser = await UserDetails.create({ user: newUser });
-		console.log("User created:", createdUser);
-	} catch (error) {
-		console.error("Error creating user:", error);
-	}
+	const createdUser = await UserDetails.create({ user: newUser });
+	console.log("User created:", createdUser.user?.[0]?.user_id ?? user_id);
+	return createdUser;
 };
-
-export { UserDetails, getNextUserId, generateUserIdAndSaveUser };

@@ -1,21 +1,6 @@
 import mongoose from "mongoose";
 
-const modelsUri =
-	"mongodb+srv://customers:c2CyQh1vB8XyNqC5@cluster0.yh1mk1u.mongodb.net/models";
-const modelsConnection = mongoose.createConnection(modelsUri, {
-	useNewUrlParser: true,
-	useUnifiedTopology: true,
-});
-
-modelsConnection.on("connected", () => {
-	console.log("Models Database Connected");
-});
-
-modelsConnection.on("error", (error) => {
-	console.error("Error connecting to Models Database:", error);
-});
-
-const modelDetailsSchema = new mongoose.Schema({
+export const modelDetailsSchema = new mongoose.Schema({
 	model_id: { type: Number, unique: true },
 	model_name: { type: String },
 	description: { type: String },
@@ -34,9 +19,21 @@ const modelDetailsSchema = new mongoose.Schema({
 	],
 });
 
-const ModelDetails = modelsConnection.model(
-	"modeldetail",
-	modelDetailsSchema
-);
+export const createModelDetailsModel = (uri) => {
+	const connection = mongoose.createConnection(uri, {
+		serverSelectionTimeoutMS: 10000,
+	});
 
-export default ModelDetails;
+	connection.on("connected", () => {
+		console.log("Models Database Connected");
+	});
+
+	connection.on("error", (error) => {
+		console.error("Error connecting to Models Database:", error);
+	});
+
+	return {
+		connection,
+		model: connection.model("modeldetail", modelDetailsSchema),
+	};
+};
