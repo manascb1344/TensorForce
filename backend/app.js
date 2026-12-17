@@ -2,13 +2,27 @@ import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import Alpaca from "@alpacahq/alpaca-trade-api";
-import { getConfig } from "./config.js";
+import { getConfig, validateConfig } from "./config.js";
 import { generateUserIdAndSaveUser } from "./userDetails.js";
+import {
+	createAuthMiddleware,
+	authErrorHandler,
+	getIdentity,
+	sendUnauthorized,
+} from "./auth.js";
+import {
+	parseEncryptionKey,
+	encryptSecret,
+	decryptSecret,
+	secretFingerprint,
+	isEncrypted,
+} from "./crypto.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
 import { createCache } from "./src/utils/cache.js";
 
 const APP_DEFAULTS = {
+	nodeEnv: "development",
 	logLevel: "info",
 	logBodies: false,
 	metricsEnabled: true,
@@ -17,9 +31,33 @@ const APP_DEFAULTS = {
 	newsCacheTtlMs: 60000,
 	bodyLimit: "100kb",
 	shutdownTimeoutMs: 10000,
+	auth0Domain: "",
+	auth0Audience: "",
+	auth0Issuer: "",
+	auth0JwksUri: "",
+	apiKeyEncryptionKey: "",
+	keyId: "v1",
+	alpacaPaper: true,
+	corsOrigins: [],
 };
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+const KEY_PROJECTION = {
+	"user.user_id": 1,
+	"user.email": 1,
+	"user.auth0Sub": 1,
+	"user.apiKey": 1,
+	"user.apiSecretKey": 1,
+	"user.apiKeyFingerprint": 1,
+};
+
+const defaultIssuerForDomain = (domain) => {
+	if (!domain) return "";
+	const trimmed = String(domain).trim().replace(/\/+$/, "");
+	if (/^https?:\/\//i.test(trimmed)) return `${trimmed}/`;
+	return `https://${trimmed}/`;
+};
 
 const stripBuyers = (doc) => {
 	const obj = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -27,12 +65,64 @@ const stripBuyers = (doc) => {
 	return safe;
 };
 
+const normalizeEmail = (value) =>
+	typeof value === "string" ? value.trim().toLowerCase() : "";
+
+const isValidKeyValue = (value) =>
+	typeof value === "string" &&
+	value.trim().length > 0 &&
+	value.length <= 512;
+
+const safeEqual = (left, right) => {
+	if (typeof left !== "string" || typeof right !== "string") return false;
+	const a = Buffer.from(left, "utf8");
+	const b = Buffer.from(right, "utf8");
+	if (a.length !== b.length) return false;
+	return crypto.timingSafeEqual(a, b);
+};
+
+const pickUserEntry = (doc, matcher) => {
+	const entries = Array.isArray(doc?.user) ? doc.user : [];
+	if (entries.length === 0) return null;
+	if (typeof matcher === "function") {
+		const matched = entries.find(matcher);
+		if (matched) return matched;
+	}
+	return entries.length === 1 ? entries[0] : null;
+};
+
 const resolveConfig = (config) => {
 	const resolved = { ...APP_DEFAULTS };
 	for (const [key, value] of Object.entries(config || {})) {
 		if (value !== undefined) resolved[key] = value;
 	}
+	const nodeEnv = resolved.nodeEnv || "development";
+	resolved.nodeEnv = nodeEnv;
+	if (!resolved.auth0Issuer && resolved.auth0Domain) {
+		resolved.auth0Issuer = defaultIssuerForDomain(resolved.auth0Domain);
+	}
+	if (!resolved.keyId) resolved.keyId = "v1";
+	resolved.authRequired =
+		nodeEnv === "production" || resolved.authRequired === true;
+	if (config?.allowLegacyPlaintextKeys === undefined) {
+		resolved.allowLegacyPlaintextKeys = nodeEnv !== "production";
+	}
+	if (resolved.alpacaPaper === undefined) resolved.alpacaPaper = true;
 	return resolved;
+};
+
+const resolveEncryptionKey = (cfg) => {
+	if (!cfg.apiKeyEncryptionKey) return null;
+	try {
+		if (Buffer.isBuffer(cfg.apiKeyEncryptionKey)) {
+			return cfg.apiKeyEncryptionKey.length === 32
+				? cfg.apiKeyEncryptionKey
+				: null;
+		}
+		return parseEncryptionKey(cfg.apiKeyEncryptionKey);
+	} catch {
+		return null;
+	}
 };
 
 export function createApp({
@@ -43,15 +133,19 @@ export function createApp({
 	logger,
 	metrics,
 	cache,
+	alpacaFactory,
 } = {}) {
 	const cfg = resolveConfig(config);
-	const corsOrigins = Array.isArray(cfg.corsOrigins) ? cfg.corsOrigins : [];
+	validateConfig(cfg);
 	const log =
 		logger ||
 		createLogger({ level: cfg.logLevel, service: "tensorforce-backend" });
 	const metricsEnabled = cfg.metricsEnabled !== false;
 	const metricsCollector = metrics || createMetrics();
 	const cacheEnabled = Number(cfg.cacheTtlMs) > 0;
+	const encryptionKey = resolveEncryptionKey(cfg);
+	const allowLegacyPlaintext = cfg.allowLegacyPlaintextKeys !== false;
+	const requireAuth = createAuthMiddleware(cfg);
 
 	const cacheEvent = (cacheName) => (event) => {
 		if (metricsEnabled) metricsCollector.incCache(cacheName, event);
@@ -130,6 +224,7 @@ export function createApp({
 		next();
 	});
 
+	const corsOrigins = Array.isArray(cfg.corsOrigins) ? cfg.corsOrigins : [];
 	const corsOptions = {
 		...(corsOrigins.length ? { origin: corsOrigins } : {}),
 		allowedHeaders: ["Content-Type", "Authorization"],
@@ -138,13 +233,15 @@ export function createApp({
 	app.use(cors(corsOptions));
 	app.use(express.json({ limit: cfg.bodyLimit }));
 
+	const defaultAlpacaFactory = ({ keyId, secretKey, paper }) =>
+		new Alpaca({ keyId, secretKey, paper, usePolygon: false });
+	const clientFactory = alpacaFactory || defaultAlpacaFactory;
 	const alpaca =
 		cfg.alpacaKeyId && cfg.alpacaSecretKey
-			? new Alpaca({
+			? clientFactory({
 					keyId: cfg.alpacaKeyId,
 					secretKey: cfg.alpacaSecretKey,
-					paper: true,
-					usePolygon: false,
+					paper: cfg.alpacaPaper,
 			  })
 			: null;
 
@@ -156,6 +253,111 @@ export function createApp({
 
 	const logRouteError = (req, message, error) => {
 		log.error(message, { error, requestId: req.requestId });
+	};
+
+	const decryptKeysForEntry = (entry = {}) => {
+		const idPart =
+			entry.user_id !== undefined && entry.user_id !== null
+				? String(entry.user_id)
+				: "";
+		const decryptField = (value, field) => {
+			if (value === undefined || value === null || value === "") {
+				return undefined;
+			}
+			return decryptSecret(value, {
+				key: encryptionKey,
+				aad: `user:${idPart}:${field}`,
+				allowLegacyPlaintext,
+			});
+		};
+		return {
+			apiKey: decryptField(entry.apiKey, "apiKey"),
+			apiSecretKey: decryptField(entry.apiSecretKey, "apiSecretKey"),
+		};
+	};
+
+	const resolveUserKeys = async (identity) => {
+		if (!UserDetails || !identity) return { keys: null };
+		const doc = await UserDetails.findOne(
+			{ "user.auth0Sub": identity.sub },
+			KEY_PROJECTION
+		);
+		if (!doc) return { keys: null };
+		const entry = pickUserEntry(doc, (u) => u.auth0Sub === identity.sub);
+		if (!entry || !entry.apiKey || !entry.apiSecretKey) {
+			return { keys: null };
+		}
+		const decrypted = decryptKeysForEntry(entry);
+		if (!decrypted.apiKey || !decrypted.apiSecretKey) {
+			return { keys: null };
+		}
+		return {
+			keys: {
+				apiKey: decrypted.apiKey,
+				apiSecretKey: decrypted.apiSecretKey,
+				user_id: entry.user_id,
+				email: entry.email,
+			},
+			doc,
+			entry,
+		};
+	};
+
+	const authorizeAuthUser = async (identity, targetEmail) => {
+		if (!identity) return { status: 401 };
+		if (identity.email && !identity.emailVerified) {
+			return { status: 403 };
+		}
+		const normalizedTarget = normalizeEmail(targetEmail);
+		if (
+			identity.email &&
+			normalizedTarget &&
+			normalizeEmail(identity.email) !== normalizedTarget
+		) {
+			return { status: 403 };
+		}
+		const bySub = await UserDetails.findOne(
+			{ "user.auth0Sub": identity.sub },
+			KEY_PROJECTION
+		);
+		let doc = bySub;
+		let entry = doc
+			? pickUserEntry(doc, (u) => u.auth0Sub === identity.sub)
+			: null;
+		if (!entry) {
+			if (!identity.email || !identity.emailVerified) {
+				return { status: 403 };
+			}
+			const lookupEmail = normalizedTarget || normalizeEmail(identity.email);
+			const byEmail = await UserDetails.findOne(
+				{ "user.email": lookupEmail },
+				KEY_PROJECTION
+			);
+			if (!byEmail) return { status: 404 };
+			doc = byEmail;
+			entry = pickUserEntry(
+				byEmail,
+				(u) => normalizeEmail(u.email) === lookupEmail
+			);
+			if (!entry) return { status: 404 };
+			if (!entry.auth0Sub || entry.auth0Sub !== identity.sub) {
+				return { status: 403 };
+			}
+		}
+		if (
+			normalizedTarget &&
+			normalizeEmail(entry.email) !== normalizedTarget
+		) {
+			return { status: 403 };
+		}
+		if (
+			identity.email &&
+			identity.emailVerified &&
+			normalizeEmail(entry.email) !== normalizeEmail(identity.email)
+		) {
+			return { status: 403 };
+		}
+		return { status: 200, doc, entry };
 	};
 
 	app.get("/health", (req, res) => {
@@ -198,39 +400,344 @@ export function createApp({
 		});
 	}
 
-	app.post("/api/createUser", async (req, res) => {
+	app.post("/api/createUser", requireAuth, async (req, res) => {
 		if (!UserDetails) return dbUnavailable(res, "Customers");
+		const body = req.body || {};
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
 		try {
-			await generateUserIdAndSaveUser(UserDetails, req.body || {});
-			res.status(201).json({ message: "User created successfully!" });
+			if (authMode && !identity) {
+				return sendUnauthorized(res, null, 'Bearer realm="api"');
+			}
+			if (
+				authMode &&
+				identity.email &&
+				!identity.emailVerified
+			) {
+				return res.status(403).json({ error: "Email not verified" });
+			}
+			if (
+				authMode &&
+				body.email &&
+				identity.email &&
+				normalizeEmail(body.email) !== normalizeEmail(identity.email)
+			) {
+				return res.status(403).json({ error: "Email mismatch" });
+			}
+			const email = normalizeEmail(
+				body.email ||
+					(authMode && identity.emailVerified ? identity.email : "")
+			);
+			if (!email) {
+				return res.status(400).json({ error: "Email is required" });
+			}
+			const existing = await UserDetails.findOne(
+				{ "user.email": email },
+				{ _id: 1 }
+			);
+			if (existing) {
+				return res.status(409).json({ message: "User already exists" });
+			}
+			const auth0Sub = authMode ? identity.sub : body.auth0Sub;
+			if (auth0Sub) {
+				const existingSub = await UserDetails.findOne(
+					{ "user.auth0Sub": auth0Sub },
+					{ _id: 1 }
+				);
+				if (existingSub) {
+					return res.status(409).json({ message: "User already exists" });
+				}
+			}
+			const hasKeys =
+				body.apiKey !== undefined ||
+				body.apiSecretKey !== undefined;
+			if (hasKeys) {
+				if (!isValidKeyValue(body.apiKey) || !isValidKeyValue(body.apiSecretKey)) {
+					return res.status(400).json({ message: "Missing required fields" });
+				}
+				if (!encryptionKey) {
+					return res
+						.status(503)
+						.json({ message: "Key encryption is not configured" });
+				}
+			}
+			try {
+				await generateUserIdAndSaveUser(
+					UserDetails,
+					{ username: body.username, email, auth0Sub },
+					hasKeys
+						? {
+								prepareUser: (user_id) => ({
+									apiKey: encryptSecret(body.apiKey, {
+										key: encryptionKey,
+										keyId: cfg.keyId,
+										aad: `user:${user_id}:apiKey`,
+									}),
+									apiSecretKey: encryptSecret(body.apiSecretKey, {
+										key: encryptionKey,
+										keyId: cfg.keyId,
+										aad: `user:${user_id}:apiSecretKey`,
+									}),
+									apiKeyFingerprint: secretFingerprint(
+										body.apiKey,
+										encryptionKey
+									),
+								}),
+						  }
+						: {}
+				);
+			} catch (error) {
+				if (error?.code === 11000) {
+					return res.status(409).json({ message: "User already exists" });
+				}
+				throw error;
+			}
+			return res.status(201).json({ message: "User created successfully!" });
 		} catch (error) {
 			logRouteError(req, "Error creating user", error);
-			res.status(500).json({ message: "Internal server error" });
+			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
 
-	app.post("/api/authenticate", async (req, res) => {
+	app.post("/api/authenticate", requireAuth, async (req, res) => {
 		if (!UserDetails) return dbUnavailable(res, "Customers");
+		const body = req.body || {};
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
+		const normalizedBodyEmail = normalizeEmail(body.email);
 		try {
-			const { email, apiKey, apiSecretKey } = req.body || {};
-			const query = { "user.email": email };
-			if (apiKey && apiSecretKey) {
-				query["user.apiKey"] = apiKey;
-				query["user.apiSecretKey"] = apiSecretKey;
-			}
-
-			const existingUser = await UserDetails.findOne(query, { _id: 1 });
-			if (existingUser) {
+			if (authMode) {
+				if (!identity) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				if (
+					body.email &&
+					identity.email &&
+					normalizedBodyEmail !== normalizeEmail(identity.email)
+				) {
+					return res.status(403).json({ error: "Email mismatch" });
+				}
+				if (identity.email && !identity.emailVerified) {
+					return res.status(403).json({ error: "Email not verified" });
+				}
+				const bySub = await UserDetails.findOne(
+					{ "user.auth0Sub": identity.sub },
+					{ _id: 1, "user.email": 1, "user.auth0Sub": 1 }
+				);
+				if (bySub) {
+					const entry = pickUserEntry(
+						bySub,
+						(u) => u.auth0Sub === identity.sub
+					);
+					const storedEmail = normalizeEmail(entry?.email);
+					if (body.email && normalizedBodyEmail !== storedEmail) {
+						return res.status(403).json({ error: "Email mismatch" });
+					}
+					if (
+						identity.email &&
+						identity.emailVerified &&
+						storedEmail &&
+						normalizeEmail(identity.email) !== storedEmail
+					) {
+						return res.status(403).json({ error: "Email mismatch" });
+					}
+					return res.json({
+						success: true,
+						message: "Authentication Successful",
+					});
+				}
+				if (!identity.email) {
+					return res.status(400).json({ error: "Email claim required" });
+				}
+				if (!identity.emailVerified) {
+					return res.status(403).json({ error: "Email not verified" });
+				}
+				const tokenEmail = normalizeEmail(identity.email);
+				if (normalizedBodyEmail && normalizedBodyEmail !== tokenEmail) {
+					return res.status(403).json({ error: "Email mismatch" });
+				}
+				const byEmail = await UserDetails.findOne(
+					{ "user.email": tokenEmail },
+					{ _id: 1, "user.email": 1, "user.auth0Sub": 1 }
+				);
+				if (byEmail) {
+					const entry = pickUserEntry(
+						byEmail,
+						(u) => normalizeEmail(u.email) === tokenEmail
+					);
+					if (entry?.auth0Sub && entry.auth0Sub !== identity.sub) {
+						return res
+							.status(409)
+							.json({ error: "Account already linked to another identity" });
+					}
+					if (!entry?.auth0Sub) {
+						await UserDetails.updateOne(
+							{ _id: byEmail._id },
+							{ $set: { "user.$.auth0Sub": identity.sub } }
+						);
+					}
+					return res.json({
+						success: true,
+						message: "Authentication Successful",
+					});
+				}
+				try {
+					await generateUserIdAndSaveUser(UserDetails, {
+						username: body.username,
+						email: tokenEmail,
+						auth0Sub: identity.sub,
+					});
+				} catch (error) {
+					if (error?.code === 11000) {
+						const raced = await UserDetails.findOne(
+							{ "user.auth0Sub": identity.sub },
+							{ _id: 1 }
+						);
+						if (raced) {
+							return res.json({
+								success: true,
+								message: "Authentication Successful",
+							});
+						}
+					}
+					throw error;
+				}
 				return res.json({
 					success: true,
 					message: "Authentication Successful",
 				});
 			}
 
-			await generateUserIdAndSaveUser(UserDetails, req.body || {});
-			return res
-				.status(201)
-				.json({ message: "User created successfully!" });
+			const email = normalizedBodyEmail;
+			if (!email) {
+				return res
+					.status(400)
+					.json({ success: false, message: "Email is required" });
+			}
+			const existingUser = await UserDetails.findOne(
+				{ "user.email": email },
+				{ _id: 1 }
+			);
+			const hasProvidedKeys =
+				body.apiKey !== undefined || body.apiSecretKey !== undefined;
+			if (existingUser) {
+				if (hasProvidedKeys) {
+					const storedUser = await UserDetails.findOne(
+						{ "user.email": email },
+						{
+							"user.user_id": 1,
+							"user.email": 1,
+							"user.apiKey": 1,
+							"user.apiSecretKey": 1,
+						}
+					);
+					const entry = storedUser
+						? pickUserEntry(
+								storedUser,
+								(u) => normalizeEmail(u.email) === email
+						  )
+						: null;
+					if (!entry) {
+						return res
+							.status(401)
+							.json({ success: false, message: "Invalid credentials" });
+					}
+					let decrypted;
+					try {
+						decrypted = decryptKeysForEntry(entry);
+					} catch {
+						return res
+							.status(401)
+							.json({ success: false, message: "Invalid credentials" });
+					}
+					const apiKeyMatches = safeEqual(
+						typeof body.apiKey === "string" ? body.apiKey : "",
+						decrypted.apiKey
+					);
+					const secretMatches = safeEqual(
+						typeof body.apiSecretKey === "string" ? body.apiSecretKey : "",
+						decrypted.apiSecretKey
+					);
+					if (!apiKeyMatches || !secretMatches) {
+						return res
+							.status(401)
+							.json({ success: false, message: "Invalid credentials" });
+					}
+				}
+				return res.json({
+					success: true,
+					message: "Authentication Successful",
+				});
+			}
+
+			const providedApiKey = body.apiKey;
+			const providedSecret = body.apiSecretKey;
+			const hasKeys =
+				(providedApiKey !== undefined &&
+					providedApiKey !== null &&
+					providedApiKey !== "") ||
+				(providedSecret !== undefined &&
+					providedSecret !== null &&
+					providedSecret !== "");
+			if (hasKeys) {
+				if (
+					!isValidKeyValue(providedApiKey) ||
+					!isValidKeyValue(providedSecret)
+				) {
+					return res
+						.status(400)
+						.json({ success: false, message: "Missing required fields" });
+				}
+				if (!encryptionKey) {
+					return res
+						.status(503)
+						.json({ message: "Key encryption is not configured" });
+				}
+			}
+			try {
+				await generateUserIdAndSaveUser(
+					UserDetails,
+					{ username: body.username, email },
+					hasKeys
+						? {
+								prepareUser: (user_id) => ({
+									apiKey: encryptSecret(providedApiKey, {
+										key: encryptionKey,
+										keyId: cfg.keyId,
+										aad: `user:${user_id}:apiKey`,
+									}),
+									apiSecretKey: encryptSecret(providedSecret, {
+										key: encryptionKey,
+										keyId: cfg.keyId,
+										aad: `user:${user_id}:apiSecretKey`,
+									}),
+									apiKeyFingerprint: secretFingerprint(
+										providedApiKey,
+										encryptionKey
+									),
+								}),
+						  }
+						: {}
+				);
+			} catch (error) {
+				if (error?.code === 11000) {
+					const raced = await UserDetails.findOne(
+						{ "user.email": email },
+						{ _id: 1 }
+					);
+					if (raced) {
+						return res.json({
+							success: true,
+							message: "Authentication Successful",
+						});
+					}
+				}
+				throw error;
+			}
+			return res.json({
+				success: true,
+				message: "Authentication Successful",
+			});
 		} catch (error) {
 			logRouteError(req, "Error during authentication", error);
 			return res
@@ -258,13 +765,22 @@ export function createApp({
 		}
 	});
 
-	app.post("/api/models/add", async (req, res) => {
+	app.post("/api/models/add", requireAuth, async (req, res) => {
 		if (!ModelDetails) return dbUnavailable(res, "Models");
+		const identity = getIdentity(req);
+		if (cfg.authRequired && !identity) {
+			return sendUnauthorized(res, null, 'Bearer realm="api"');
+		}
 		try {
 			const { model_name, description, performance_metrics, price } =
 				req.body || {};
-
-			if (!model_name || !price) {
+			const validName =
+				typeof model_name === "string" && model_name.trim().length > 0;
+			const validPrice =
+				typeof price === "number" &&
+				Number.isFinite(price) &&
+				price >= 0;
+			if (!validName || !validPrice) {
 				return res.status(400).json({ error: "Missing required fields." });
 			}
 
@@ -301,68 +817,353 @@ export function createApp({
 		}
 	});
 
-	app.post("/api/models/buyers/add/:model_id", async (req, res) => {
-		if (!ModelDetails) return dbUnavailable(res, "Models");
-		try {
-			const { model_id } = req.params;
-			const { apiKey, apiSecretKey } = req.body || {};
-			if (!apiKey || !apiSecretKey) {
-				return res.status(400).json({ error: "Missing required fields." });
-			}
-			if (!Number.isFinite(Number(model_id))) {
-				return res.status(400).json({ error: "Invalid model id." });
-			}
+	app.post(
+		"/api/models/buyers/add/:model_id",
+		requireAuth,
+		async (req, res) => {
+			if (!ModelDetails) return dbUnavailable(res, "Models");
+			const modelId = Number(req.params.model_id);
+			const identity = getIdentity(req);
+			const authMode = cfg.authRequired || Boolean(identity);
+			try {
+				if (!Number.isInteger(modelId) || modelId <= 0) {
+					return res.status(400).json({ error: "Invalid model id." });
+				}
+				const body = req.body || {};
+				if (authMode) {
+					if (!identity) {
+						return sendUnauthorized(res, null, 'Bearer realm="api"');
+					}
+					if (
+						body.apiKey !== undefined ||
+						body.apiSecretKey !== undefined
+					) {
+						return res
+							.status(400)
+							.json({ error: "Credential fields are not accepted." });
+					}
+					const userDoc = await UserDetails?.findOne(
+						{ "user.auth0Sub": identity.sub },
+						KEY_PROJECTION
+					);
+					const entry = userDoc
+						? pickUserEntry(userDoc, (u) => u.auth0Sub === identity.sub)
+						: null;
+					if (!entry || !entry.apiKey || !entry.apiSecretKey) {
+						return res
+							.status(409)
+							.json({ error: "Alpaca keys are required." });
+					}
+					if (!encryptionKey) {
+						return res
+							.status(503)
+							.json({ message: "Key encryption is not configured" });
+					}
+					const decrypted = decryptKeysForEntry(entry);
+					if (!decrypted.apiKey) {
+						return res
+							.status(409)
+							.json({ error: "Alpaca keys are required." });
+					}
+					const apiKey = decrypted.apiKey;
+					const fingerprint = secretFingerprint(apiKey, encryptionKey);
+					const buyerEmail = normalizeEmail(
+						entry.email ||
+							(identity.emailVerified ? identity.email : "")
+					);
+					const existingModel = await ModelDetails.findOne(
+						{ model_id: modelId },
+						{ buyers: 1 }
+					);
+					if (!existingModel) {
+						return res.status(404).json({ error: "Model not found." });
+					}
+					const buyers = Array.isArray(existingModel.buyers)
+						? existingModel.buyers
+						: [];
+					const duplicate = buyers.some((buyer) => {
+						if (
+							buyer.apiKeyFingerprint &&
+							buyer.apiKeyFingerprint === fingerprint
+						) {
+							return true;
+						}
+						if (
+							buyerEmail &&
+							normalizeEmail(buyer.email) === buyerEmail
+						) {
+							return true;
+						}
+						if (buyer.apiKey) {
+							if (buyer.apiKey === apiKey) return true;
+							if (isEncrypted(buyer.apiKey)) {
+								try {
+									const legacy = decryptSecret(buyer.apiKey, {
+										key: encryptionKey,
+										aad: `buyer:${modelId}:apiKey`,
+										allowLegacyPlaintext,
+									});
+									if (legacy === apiKey) return true;
+								} catch {
+									return false;
+								}
+							}
+						}
+						return false;
+					});
+					if (duplicate) {
+						return res.status(409).json({ error: "Buyer already exists." });
+					}
+					const buyerEntry = {
+						apiKeyFingerprint: fingerprint,
+						purchasedAt: new Date(),
+					};
+					if (buyerEmail) buyerEntry.email = buyerEmail;
+					const model = await ModelDetails.findOneAndUpdate(
+						{ model_id: modelId },
+						{ $push: { buyers: buyerEntry } },
+						{ new: true }
+					);
+					if (!model) {
+						return res.status(404).json({ error: "Model not found." });
+					}
+					return res
+						.status(200)
+						.json({ message: "Buyer added successfully." });
+				}
 
-			const model = await ModelDetails.findOneAndUpdate(
-				{ model_id: Number(model_id) },
-				{ $push: { buyers: { apiKey, apiSecretKey } } },
-				{ new: true }
-			);
-			if (!model) {
-				return res.status(404).json({ error: "Model not found." });
+				const { apiKey, apiSecretKey } = body;
+				if (!isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
+					return res.status(400).json({ error: "Missing required fields." });
+				}
+				if (!encryptionKey) {
+					return res
+						.status(503)
+						.json({ message: "Key encryption is not configured" });
+				}
+				const buyerEntry = {
+					apiKey: encryptSecret(apiKey, {
+						key: encryptionKey,
+						keyId: cfg.keyId,
+						aad: `buyer:${modelId}:apiKey`,
+					}),
+					apiKeyFingerprint: secretFingerprint(apiKey, encryptionKey),
+					purchasedAt: new Date(),
+				};
+				const model = await ModelDetails.findOneAndUpdate(
+					{ model_id: modelId },
+					{ $push: { buyers: buyerEntry } },
+					{ new: true }
+				);
+				if (!model) {
+					return res.status(404).json({ error: "Model not found." });
+				}
+				return res
+					.status(200)
+					.json({ message: "Buyer added successfully." });
+			} catch (error) {
+				logRouteError(req, "Error adding buyer", error);
+				return res.status(500).json({ error: "Internal Server Error" });
 			}
-			return res.status(200).json({ message: "Buyer added successfully." });
-		} catch (error) {
-			logRouteError(req, "Error adding buyer", error);
-			return res.status(500).json({ error: "Internal Server Error" });
 		}
-	});
+	);
 
-	app.post("/api/add-transaction/:userId", async (req, res) => {
-		if (!UserDetails) return dbUnavailable(res, "Customers");
-		try {
-			const userId = parseInt(req.params.userId, 10);
-			if (!Number.isInteger(userId)) {
-				return res.status(400).json({ error: "Invalid user id" });
+	app.post(
+		"/api/add-transaction/:userId",
+		requireAuth,
+		async (req, res) => {
+			if (!UserDetails) return dbUnavailable(res, "Customers");
+			const rawUserId = String(req.params.userId ?? "");
+			const userId = Number(rawUserId);
+			const identity = getIdentity(req);
+			const authMode = cfg.authRequired || Boolean(identity);
+			try {
+				if (!/^\d+$/.test(rawUserId) || !Number.isInteger(userId) || userId <= 0) {
+					return res.status(400).json({ error: "Invalid user id" });
+				}
+				const body = req.body || {};
+				const modelId = body.model_id;
+				const amount = body.amount;
+				const transactionType = body.transaction_type;
+				let transactionDate;
+				if (
+					!Number.isInteger(modelId) ||
+					modelId <= 0 ||
+					typeof amount !== "number" ||
+					!Number.isFinite(amount) ||
+					(transactionType !== "buy" && transactionType !== "sell")
+				) {
+					return res.status(400).json({ error: "Invalid transaction" });
+				}
+				if (body.transaction_date !== undefined) {
+					const parsedDate = new Date(body.transaction_date);
+					if (Number.isNaN(parsedDate.getTime())) {
+						return res.status(400).json({ error: "Invalid transaction" });
+					}
+					transactionDate = body.transaction_date;
+				}
+				const transaction = {
+					model_id: modelId,
+					amount,
+					transaction_type: transactionType,
+				};
+				if (transactionDate !== undefined) {
+					transaction.transaction_date = transactionDate;
+				}
+				if (authMode) {
+					if (!identity) {
+						return sendUnauthorized(res, null, 'Bearer realm="api"');
+					}
+					const userDoc = await UserDetails.findOne(
+						{ "user.auth0Sub": identity.sub },
+						{ "user.user_id": 1, "user.email": 1, "user.auth0Sub": 1 }
+					);
+					const entry = userDoc
+						? pickUserEntry(userDoc, (u) => u.auth0Sub === identity.sub)
+						: null;
+					if (!entry) {
+						return res.status(404).json({ error: "User not found" });
+					}
+					if (Number(entry.user_id) !== userId) {
+						return res.status(403).json({ error: "Forbidden" });
+					}
+				}
+				const result = await UserDetails.updateOne(
+					{ "user.user_id": userId },
+					{ $push: { transactions: transaction } },
+					{ runValidators: true }
+				);
+				if (!result || result.matchedCount === 0) {
+					return res.status(404).json({ error: "User not found" });
+				}
+				return res.json({ message: "Transaction added successfully" });
+			} catch (error) {
+				logRouteError(req, "Error adding transaction", error);
+				return res.status(500).json({ error: "Internal Server Error" });
 			}
-			const result = await UserDetails.updateOne(
-				{ "user.user_id": userId },
-				{ $push: { transactions: req.body || {} } },
-				{ runValidators: true }
-			);
-			if (!result || result.matchedCount === 0) {
-				return res.status(404).json({ error: "User not found" });
-			}
-			return res.json({ message: "Transaction added successfully" });
-		} catch (error) {
-			logRouteError(req, "Error adding transaction", error);
-			return res.status(500).json({ error: "Internal Server Error" });
 		}
-	});
+	);
 
-	app.put("/api/updateKeys", async (req, res) => {
+	app.put("/api/updateKeys", requireAuth, async (req, res) => {
 		if (!UserDetails) return dbUnavailable(res, "Customers");
+		const { email, apiKey, apiSecretKey } = req.body || {};
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
+		const normalizedEmail = normalizeEmail(email);
 		try {
-			const { email, apiKey, apiSecretKey } = req.body || {};
-			if (!email || !apiKey || !apiSecretKey) {
+			if (authMode) {
+				if (!identity) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				if (!isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
+					return res.status(400).json({ message: "Missing required fields" });
+				}
+				if (!encryptionKey) {
+					return res
+						.status(503)
+						.json({ message: "Key encryption is not configured" });
+				}
+				if (
+					email !== undefined &&
+					email !== null &&
+					email !== "" &&
+					identity.email &&
+					normalizedEmail !== normalizeEmail(identity.email)
+				) {
+					return res.status(403).json({ error: "Email mismatch" });
+				}
+				const authorized = await authorizeAuthUser(
+					identity,
+					email ? normalizedEmail : null
+				);
+				if (authorized.status === 401) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				if (authorized.status === 403) {
+					return res.status(403).json({ error: "Forbidden" });
+				}
+				if (authorized.status === 404) {
+					return res.status(404).json({ message: "User not found" });
+				}
+				const { entry } = authorized;
+				if (email && normalizeEmail(entry.email) !== normalizedEmail) {
+					return res.status(403).json({ error: "Email mismatch" });
+				}
+				const aadId =
+					entry.user_id !== undefined && entry.user_id !== null
+						? String(entry.user_id)
+						: String(authorized.doc?._id ?? normalizedEmail);
+				const encryptedApiKey = encryptSecret(apiKey, {
+					key: encryptionKey,
+					keyId: cfg.keyId,
+					aad: `user:${aadId}:apiKey`,
+				});
+				const encryptedSecret = encryptSecret(apiSecretKey, {
+					key: encryptionKey,
+					keyId: cfg.keyId,
+					aad: `user:${aadId}:apiSecretKey`,
+				});
+				const fingerprint = secretFingerprint(apiKey, encryptionKey);
+				const result = await UserDetails.updateOne(
+					{ "user.auth0Sub": identity.sub },
+					{
+						$set: {
+							"user.$.apiKey": encryptedApiKey,
+							"user.$.apiSecretKey": encryptedSecret,
+							"user.$.apiKeyFingerprint": fingerprint,
+						},
+					},
+					{ runValidators: true }
+				);
+				if (!result || result.matchedCount === 0) {
+					return res.status(404).json({ message: "User not found" });
+				}
+				return res.json({
+					message: "API Key and Secret Key updated successfully",
+				});
+			}
+
+			if (!normalizedEmail || !isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
 				return res.status(400).json({ message: "Missing required fields" });
 			}
+			if (!encryptionKey) {
+				return res
+					.status(503)
+					.json({ message: "Key encryption is not configured" });
+			}
+			const userDoc = await UserDetails.findOne(
+				{ "user.email": normalizedEmail },
+				{ "user.user_id": 1, "user.email": 1 }
+			);
+			if (!userDoc) {
+				return res.status(404).json({ message: "User not found" });
+			}
+			const entry = pickUserEntry(
+				userDoc,
+				(u) => normalizeEmail(u.email) === normalizedEmail
+			);
+			const aadId =
+				entry?.user_id !== undefined && entry?.user_id !== null
+					? String(entry.user_id)
+					: String(userDoc._id ?? normalizedEmail);
+			const encryptedApiKey = encryptSecret(apiKey, {
+				key: encryptionKey,
+				keyId: cfg.keyId,
+				aad: `user:${aadId}:apiKey`,
+			});
+			const encryptedSecret = encryptSecret(apiSecretKey, {
+				key: encryptionKey,
+				keyId: cfg.keyId,
+				aad: `user:${aadId}:apiSecretKey`,
+			});
+			const fingerprint = secretFingerprint(apiKey, encryptionKey);
 			const result = await UserDetails.updateOne(
-				{ "user.email": email },
+				{ "user.email": normalizedEmail },
 				{
 					$set: {
-						"user.$.apiKey": apiKey,
-						"user.$.apiSecretKey": apiSecretKey,
+						"user.$.apiKey": encryptedApiKey,
+						"user.$.apiSecretKey": encryptedSecret,
+						"user.$.apiKeyFingerprint": fingerprint,
 					},
 				},
 				{ runValidators: true }
@@ -370,28 +1171,67 @@ export function createApp({
 			if (!result || result.matchedCount === 0) {
 				return res.status(404).json({ message: "User not found" });
 			}
-			return res.json({ message: "API Key and Secret Key updated successfully" });
+			return res.json({
+				message: "API Key and Secret Key updated successfully",
+			});
 		} catch (error) {
 			logRouteError(req, "Error updating keys", error);
 			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
 
-	app.get("/api/keys/:email", async (req, res) => {
+	app.get("/api/keys/:email", requireAuth, async (req, res) => {
+		res.setHeader("Cache-Control", "no-store");
 		if (!UserDetails) return dbUnavailable(res, "Customers");
+		const targetEmail = normalizeEmail(req.params.email);
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
 		try {
-			const { email } = req.params;
+			if (authMode) {
+				if (!identity) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				if (identity.email && !identity.emailVerified) {
+					return res
+						.status(403)
+						.json({ success: false, message: "Forbidden" });
+				}
+				const authorized = await authorizeAuthUser(identity, targetEmail);
+				if (authorized.status === 401) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				if (authorized.status === 403) {
+					return res
+						.status(403)
+						.json({ success: false, message: "Forbidden" });
+				}
+				if (authorized.status === 404) {
+					return res
+						.status(404)
+						.json({ success: false, message: "User not found" });
+				}
+				const decrypted = decryptKeysForEntry(authorized.entry);
+				return res.json({
+					success: true,
+					apiKey: decrypted.apiKey,
+					apiSecretKey: decrypted.apiSecretKey,
+				});
+			}
 			const user = await UserDetails.findOne(
-				{ "user.email": email },
-				{ "user.apiKey": 1, "user.apiSecretKey": 1 }
+				{ "user.email": targetEmail },
+				{ "user.user_id": 1, "user.apiKey": 1, "user.apiSecretKey": 1 }
 			);
 			if (!user || !user.user?.[0]) {
 				return res
 					.status(404)
 					.json({ success: false, message: "User not found" });
 			}
-			const { apiKey, apiSecretKey } = user.user[0];
-			return res.json({ success: true, apiKey, apiSecretKey });
+			const decrypted = decryptKeysForEntry(user.user[0]);
+			return res.json({
+				success: true,
+				apiKey: decrypted.apiKey,
+				apiSecretKey: decrypted.apiSecretKey,
+			});
 		} catch (error) {
 			logRouteError(req, "Error fetching user keys", error);
 			return res
@@ -400,33 +1240,177 @@ export function createApp({
 		}
 	});
 
-	app.get("/api/models/buyers/:model_id", async (req, res) => {
+	app.get("/api/models/buyers/:model_id", requireAuth, async (req, res) => {
+		res.setHeader("Cache-Control", "no-store");
 		if (!ModelDetails) return dbUnavailable(res, "Models");
+		const modelId = Number(req.params.model_id);
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
 		try {
+			if (!Number.isFinite(modelId)) {
+				return res.status(400).json({ message: "Invalid model id" });
+			}
+			if (authMode) {
+				if (!identity) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				const model = await ModelDetails.findOne(
+					{ model_id: modelId },
+					{
+						"buyers.email": 1,
+						"buyers.apiKeyFingerprint": 1,
+						"buyers.apiKey": 1,
+					}
+				);
+				if (!model) {
+					return res.status(404).json({ message: "Model not found" });
+				}
+				const userDoc = await UserDetails?.findOne(
+					{ "user.auth0Sub": identity.sub },
+					KEY_PROJECTION
+				);
+				const entry = userDoc
+					? pickUserEntry(userDoc, (u) => u.auth0Sub === identity.sub)
+					: null;
+				if (!entry) return res.json([]);
+				let callerApiKey;
+				try {
+					callerApiKey = decryptKeysForEntry(entry).apiKey;
+				} catch {
+					callerApiKey = undefined;
+				}
+				if (!callerApiKey) return res.json([]);
+				const callerEmail = normalizeEmail(
+					entry.email ||
+						(identity.emailVerified ? identity.email : "")
+				);
+				const callerFingerprint = encryptionKey
+					? secretFingerprint(callerApiKey, encryptionKey)
+					: null;
+				const buyers = Array.isArray(model.buyers) ? model.buyers : [];
+				const owns = buyers.some((buyer) => {
+					if (
+						callerFingerprint &&
+						buyer.apiKeyFingerprint === callerFingerprint
+					) {
+						return true;
+					}
+					if (
+						callerEmail &&
+						normalizeEmail(buyer.email) === callerEmail
+					) {
+						return true;
+					}
+					if (buyer.apiKey) {
+						if (buyer.apiKey === callerApiKey) return true;
+						if (isEncrypted(buyer.apiKey)) {
+							try {
+								const legacy = decryptSecret(buyer.apiKey, {
+									key: encryptionKey,
+									aad: `buyer:${modelId}:apiKey`,
+									allowLegacyPlaintext,
+								});
+								if (legacy === callerApiKey) return true;
+							} catch {
+								return false;
+							}
+						}
+					}
+					return false;
+				});
+				return res.json(owns ? [{ apiKey: callerApiKey }] : []);
+			}
 			const model = await ModelDetails.findOne(
-				{ model_id: Number(req.params.model_id) },
+				{ model_id: modelId },
 				{ "buyers.apiKey": 1 }
 			);
 			if (!model) {
 				return res.status(404).json({ message: "Model not found" });
 			}
-			// Only expose the public key id; never return buyer secrets.
-			return res.json((model.buyers || []).map(({ apiKey }) => ({ apiKey })));
+			const buyers = (model.buyers || [])
+				.map(({ apiKey }) => {
+					if (apiKey === undefined || apiKey === null) return { apiKey };
+					if (isEncrypted(apiKey)) {
+						try {
+							return {
+								apiKey: decryptSecret(apiKey, {
+									key: encryptionKey,
+									aad: `buyer:${modelId}:apiKey`,
+									allowLegacyPlaintext,
+								}),
+							};
+						} catch {
+							return { apiKey: undefined };
+						}
+					}
+					if (!allowLegacyPlaintext) {
+						try {
+							return {
+								apiKey: decryptSecret(apiKey, {
+									key: encryptionKey,
+									aad: `buyer:${modelId}:apiKey`,
+									allowLegacyPlaintext,
+								}),
+							};
+						} catch {
+							return { apiKey: undefined };
+						}
+					}
+					return { apiKey };
+				})
+				.filter((item) => item.apiKey !== undefined);
+			return res.json(buyers);
 		} catch (error) {
 			logRouteError(req, "Error fetching buyers", error);
 			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
 
-	app.get("/fetchAlpacaData", async (req, res) => {
-		if (!alpaca) {
-			return res
-				.status(503)
-				.json({ error: "Alpaca credentials are not configured" });
-		}
+	app.get("/fetchAlpacaData", requireAuth, async (req, res) => {
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
 		try {
-			const data = await alpaca.getAccount();
-			return res.json(data);
+			if (authMode) {
+				if (!identity) {
+					return sendUnauthorized(res, null, 'Bearer realm="api"');
+				}
+				const resolved = await resolveUserKeys(identity);
+				if (!resolved || !resolved.keys) {
+					return res
+						.status(409)
+						.json({ error: "Alpaca keys are required" });
+				}
+				const client = clientFactory({
+					keyId: resolved.keys.apiKey,
+					secretKey: resolved.keys.apiSecretKey,
+					paper: cfg.alpacaPaper !== false,
+				});
+				try {
+					const data = await client.getAccount();
+					return res.json(data);
+				} catch (error) {
+					const status = error?.response?.status ?? error?.status;
+					log.warn("Alpaca request failed", {
+						requestId: req.requestId,
+						status: typeof status === "number" ? status : undefined,
+					});
+					return res
+						.status(502)
+						.json({ error: "Alpaca request failed" });
+				}
+			}
+			if (!alpaca) {
+				return res
+					.status(503)
+					.json({ error: "Alpaca credentials are not configured" });
+			}
+			try {
+				const data = await alpaca.getAccount();
+				return res.json(data);
+			} catch (error) {
+				logRouteError(req, "Error fetching data from Alpaca API", error);
+				return res.status(500).json({ error: "Internal Server Error" });
+			}
 		} catch (error) {
 			logRouteError(req, "Error fetching data from Alpaca API", error);
 			return res.status(500).json({ error: "Internal Server Error" });
@@ -479,6 +1463,8 @@ export function createApp({
 	app.use((req, res) => {
 		res.status(404).json({ error: "Not Found" });
 	});
+
+	app.use(authErrorHandler);
 
 	app.use((err, req, res, next) => {
 		if (res.headersSent) return next(err);
