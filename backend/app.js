@@ -1,8 +1,24 @@
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import Alpaca from "@alpacahq/alpaca-trade-api";
 import { getConfig } from "./config.js";
 import { generateUserIdAndSaveUser } from "./userDetails.js";
+import { createLogger } from "./src/utils/logger.js";
+import { createMetrics } from "./src/utils/metrics.js";
+
+const APP_DEFAULTS = {
+	logLevel: "info",
+	logBodies: false,
+	metricsEnabled: true,
+	cacheTtlMs: 30000,
+	cacheMaxEntries: 200,
+	newsCacheTtlMs: 60000,
+	bodyLimit: "100kb",
+	shutdownTimeoutMs: 10000,
+};
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 const stripBuyers = (doc) => {
 	const obj = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -10,25 +26,99 @@ const stripBuyers = (doc) => {
 	return safe;
 };
 
+const resolveConfig = (config) => {
+	const resolved = { ...APP_DEFAULTS };
+	for (const [key, value] of Object.entries(config || {})) {
+		if (value !== undefined) resolved[key] = value;
+	}
+	return resolved;
+};
+
 export function createApp({
 	config = getConfig(),
 	UserDetails = null,
 	ModelDetails = null,
 	fetchImpl = fetch,
+	logger,
+	metrics,
 } = {}) {
-	const app = express();
-	const corsOptions = config.corsOrigins.length
-		? { origin: config.corsOrigins }
-		: {};
+	const cfg = resolveConfig(config);
+	const corsOrigins = Array.isArray(cfg.corsOrigins) ? cfg.corsOrigins : [];
+	const log =
+		logger ||
+		createLogger({ level: cfg.logLevel, service: "tensorforce-backend" });
+	const metricsEnabled = cfg.metricsEnabled !== false;
+	const metricsCollector = metrics || createMetrics();
 
+	const app = express();
+	app.disable("x-powered-by");
+
+	app.use((req, res, next) => {
+		const incoming = req.get("X-Request-Id");
+		const requestId =
+			incoming && REQUEST_ID_PATTERN.test(incoming)
+				? incoming
+				: crypto.randomUUID();
+		req.requestId = requestId;
+		res.setHeader("X-Request-Id", requestId);
+
+		const startedAt = process.hrtime.bigint();
+		const captureBodies = Boolean(cfg.logBodies);
+		let responseBody;
+		if (captureBodies) {
+			const originalJson = res.json.bind(res);
+			res.json = (body) => {
+				responseBody = body;
+				return originalJson(body);
+			};
+		}
+
+		res.on("finish", () => {
+			const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+			const route = req.route?.path || "unmatched";
+			const method = req.method;
+			const status = res.statusCode;
+
+			if (metricsEnabled) {
+				metricsCollector.recordRequest({
+					method,
+					route,
+					status,
+					durationMs,
+				});
+			}
+
+			const meta = {
+				requestId,
+				method,
+				route,
+				status,
+				durationMs: Math.round(durationMs * 100) / 100,
+			};
+			if (captureBodies) {
+				if (req.body !== undefined) meta.requestBody = req.body;
+				if (responseBody !== undefined) meta.responseBody = responseBody;
+			}
+			const level = status >= 500 ? "error" : status >= 400 ? "warn" : "info";
+			log[level]("request completed", meta);
+		});
+
+		next();
+	});
+
+	const corsOptions = {
+		...(corsOrigins.length ? { origin: corsOrigins } : {}),
+		allowedHeaders: ["Content-Type", "Authorization"],
+		exposedHeaders: ["X-Request-Id", "X-Cache"],
+	};
 	app.use(cors(corsOptions));
-	app.use(express.json());
+	app.use(express.json({ limit: cfg.bodyLimit }));
 
 	const alpaca =
-		config.alpacaKeyId && config.alpacaSecretKey
+		cfg.alpacaKeyId && cfg.alpacaSecretKey
 			? new Alpaca({
-					keyId: config.alpacaKeyId,
-					secretKey: config.alpacaSecretKey,
+					keyId: cfg.alpacaKeyId,
+					secretKey: cfg.alpacaSecretKey,
 					paper: true,
 					usePolygon: false,
 			  })
@@ -39,6 +129,10 @@ export function createApp({
 			success: false,
 			message: `${name} database is not configured`,
 		});
+
+	const logRouteError = (req, message, error) => {
+		log.error(message, { error, requestId: req.requestId });
+	};
 
 	app.get("/health", (req, res) => {
 		res.status(200).json({
@@ -51,13 +145,42 @@ export function createApp({
 		});
 	});
 
+	app.get("/ready", (req, res) => {
+		const customersReady = Boolean(
+			UserDetails?.db && UserDetails.db.readyState === 1
+		);
+		const modelsReady = Boolean(
+			ModelDetails?.db && ModelDetails.db.readyState === 1
+		);
+		if (customersReady && modelsReady) {
+			return res.status(200).json({
+				status: "ready",
+				databases: { customers: true, models: true },
+			});
+		}
+		return res.status(503).json({
+			status: "not ready",
+			databases: { customers: false, models: false },
+		});
+	});
+
+	if (metricsEnabled) {
+		app.get("/metrics", (req, res) => {
+			res.setHeader(
+				"Content-Type",
+				"text/plain; version=0.0.4; charset=utf-8"
+			);
+			res.status(200).send(metricsCollector.renderPrometheus());
+		});
+	}
+
 	app.post("/api/createUser", async (req, res) => {
 		if (!UserDetails) return dbUnavailable(res, "Customers");
 		try {
 			await generateUserIdAndSaveUser(UserDetails, req.body || {});
 			res.status(201).json({ message: "User created successfully!" });
 		} catch (error) {
-			console.error("Error creating user:", error);
+			logRouteError(req, "Error creating user", error);
 			res.status(500).json({ message: "Internal server error" });
 		}
 	});
@@ -85,7 +208,7 @@ export function createApp({
 				.status(201)
 				.json({ message: "User created successfully!" });
 		} catch (error) {
-			console.error("Error during authentication:", error);
+			logRouteError(req, "Error during authentication", error);
 			return res
 				.status(500)
 				.json({ success: false, message: "Internal Server Error" });
@@ -99,7 +222,7 @@ export function createApp({
 			const modeldetails = docs.map(stripBuyers);
 			res.status(200).json({ success: true, modeldetails });
 		} catch (error) {
-			console.error("Error fetching ModelDetails:", error);
+			logRouteError(req, "Error fetching ModelDetails", error);
 			res
 				.status(500)
 				.json({ success: false, message: "Internal server error" });
@@ -127,7 +250,7 @@ export function createApp({
 			await newModel.save();
 			return res.status(201).json({ message: "Model added successfully." });
 		} catch (error) {
-			console.error("Error adding model:", error);
+			logRouteError(req, "Error adding model", error);
 			return res.status(500).json({ error: "Internal Server Error" });
 		}
 	});
@@ -153,7 +276,7 @@ export function createApp({
 			await model.save();
 			return res.status(200).json({ message: "Buyer added successfully." });
 		} catch (error) {
-			console.error("Error adding buyer:", error);
+			logRouteError(req, "Error adding buyer", error);
 			return res.status(500).json({ error: "Internal Server Error" });
 		}
 	});
@@ -173,7 +296,7 @@ export function createApp({
 			await user.save();
 			return res.json({ message: "Transaction added successfully" });
 		} catch (error) {
-			console.error("Error adding transaction:", error);
+			logRouteError(req, "Error adding transaction", error);
 			return res.status(500).json({ error: "Internal Server Error" });
 		}
 	});
@@ -194,7 +317,7 @@ export function createApp({
 			await existingUser.save();
 			return res.json({ message: "API Key and Secret Key updated successfully" });
 		} catch (error) {
-			console.error("Error updating keys:", error);
+			logRouteError(req, "Error updating keys", error);
 			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
@@ -212,7 +335,7 @@ export function createApp({
 			const { apiKey, apiSecretKey } = user.user[0];
 			return res.json({ success: true, apiKey, apiSecretKey });
 		} catch (error) {
-			console.error("Error fetching user keys:", error);
+			logRouteError(req, "Error fetching user keys", error);
 			return res
 				.status(500)
 				.json({ success: false, message: "Internal server error" });
@@ -231,7 +354,7 @@ export function createApp({
 			// Only expose the public key id; never return buyer secrets.
 			return res.json((model.buyers || []).map(({ apiKey }) => ({ apiKey })));
 		} catch (error) {
-			console.error(error);
+			logRouteError(req, "Error fetching buyers", error);
 			return res.status(500).json({ message: "Internal server error" });
 		}
 	});
@@ -246,13 +369,13 @@ export function createApp({
 			const data = await alpaca.getAccount();
 			return res.json(data);
 		} catch (error) {
-			console.error("Error fetching data from Alpaca API:", error.message);
+			logRouteError(req, "Error fetching data from Alpaca API", error);
 			return res.status(500).json({ error: "Internal Server Error" });
 		}
 	});
 
 	app.get("/news", async (req, res) => {
-		if (!config.apcaKeyId || !config.apcaSecretKey) {
+		if (!cfg.apcaKeyId || !cfg.apcaSecretKey) {
 			return res
 				.status(503)
 				.json({ message: "Alpaca data credentials are not configured" });
@@ -260,8 +383,8 @@ export function createApp({
 		const options = {
 			method: "GET",
 			headers: {
-				"APCA-API-KEY-ID": config.apcaKeyId,
-				"APCA-API-SECRET-KEY": config.apcaSecretKey,
+				"APCA-API-KEY-ID": cfg.apcaKeyId,
+				"APCA-API-SECRET-KEY": cfg.apcaSecretKey,
 			},
 		};
 
@@ -277,8 +400,8 @@ export function createApp({
 			}
 			const data = await response.json();
 			return res.json(data);
-		} catch (err) {
-			console.error(err);
+		} catch (error) {
+			logRouteError(req, "Error fetching news", error);
 			return res.status(500).json({ message: "Server error" });
 		}
 	});
@@ -287,10 +410,24 @@ export function createApp({
 		res.status(404).json({ error: "Not Found" });
 	});
 
-	// eslint-disable-next-line no-unused-vars
 	app.use((err, req, res, next) => {
-		console.error("Unhandled error:", err);
-		res.status(500).json({ error: "Internal Server Error" });
+		if (res.headersSent) return next(err);
+		if (err?.type === "entity.too.large" || err?.status === 413) {
+			log.warn("Payload too large", {
+				requestId: req.requestId,
+				status: 413,
+			});
+			return res.status(413).json({ error: "Payload Too Large" });
+		}
+		if (err?.type === "entity.parse.failed") {
+			log.warn("Invalid JSON body", {
+				requestId: req.requestId,
+				status: 400,
+			});
+			return res.status(400).json({ error: "Invalid JSON" });
+		}
+		logRouteError(req, "Unhandled error", err);
+		return res.status(500).json({ error: "Internal Server Error" });
 	});
 
 	return app;

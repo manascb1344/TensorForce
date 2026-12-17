@@ -29,9 +29,12 @@ export const userDetailsSchema = new mongoose.Schema({
 	],
 });
 
-export const createUserDetailsModel = (uri) => {
+export const createUserDetailsModel = (uri, options = {}) => {
 	const connection = mongoose.createConnection(uri, {
-		serverSelectionTimeoutMS: 10000,
+		serverSelectionTimeoutMS: options.serverSelectionTimeoutMs ?? 10000,
+		...(options.maxPoolSize !== undefined
+			? { maxPoolSize: options.maxPoolSize }
+			: {}),
 	});
 
 	connection.on("connected", () => {
