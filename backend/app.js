@@ -425,10 +425,21 @@ export function createApp({
 			) {
 				return res.status(403).json({ error: "Email mismatch" });
 			}
-			const email = normalizeEmail(
-				body.email ||
-					(authMode && identity.emailVerified ? identity.email : "")
-			);
+			let email;
+			if (authMode) {
+				if (!identity.email) {
+					return res.status(400).json({ error: "Email claim required" });
+				}
+				if (!identity.emailVerified) {
+					return res.status(403).json({ error: "Email not verified" });
+				}
+				email = normalizeEmail(identity.email);
+				if (body.email && normalizeEmail(body.email) !== email) {
+					return res.status(403).json({ error: "Email mismatch" });
+				}
+			} else {
+				email = normalizeEmail(body.email);
+			}
 			if (!email) {
 				return res.status(400).json({ error: "Email is required" });
 			}
@@ -572,10 +583,14 @@ export function createApp({
 							.json({ error: "Account already linked to another identity" });
 					}
 					if (!entry?.auth0Sub) {
-						await UserDetails.updateOne(
-							{ _id: byEmail._id },
-							{ $set: { "user.$.auth0Sub": identity.sub } }
+						const linkResult = await UserDetails.updateOne(
+							{ _id: byEmail._id, "user.email": tokenEmail },
+							{ $set: { "user.$.auth0Sub": identity.sub } },
+							{ runValidators: true }
 						);
+						if (!linkResult || linkResult.matchedCount === 0) {
+							return res.status(404).json({ error: "User not found" });
+						}
 					}
 					return res.json({
 						success: true,

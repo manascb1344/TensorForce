@@ -163,6 +163,15 @@ export function createFakeStores({ users = [], models = [] } = {}) {
 		},
 
 		async updateOne(filter, update = {}) {
+			if (
+				update.$set &&
+				Object.keys(update.$set).some((path) => path.includes(".$.")) &&
+				!Object.keys(filter || {}).some((key) => key.startsWith("user."))
+			) {
+				throw new Error(
+					"The positional operator did not find the match needed from the query"
+				);
+			}
 			const doc = state.users.find((candidate) =>
 				userFilterMatch(candidate, filter)
 			);

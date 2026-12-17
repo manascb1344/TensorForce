@@ -339,6 +339,25 @@ test("POST /api/authenticate keeps dev legacy behavior and encrypts new keys", a
 	assert.equal(stores.state.users.length, 5);
 });
 
+test("POST /api/authenticate links a legacy user without auth0Sub via array-filtered update", async () => {
+	const stores = setup({
+		users: [
+			{
+				_id: "legacy-1",
+				user: [{ user_id: 9, email: "legacy@example.com" }],
+			},
+		],
+		models: [],
+	});
+	const app = makeApp(stores);
+	const res = await request(app)
+		.post("/api/authenticate")
+		.set(...bearer(tokenFor("auth0|legacy-sub", "legacy@example.com")))
+		.send({});
+	assert.equal(res.status, 200);
+	assert.equal(stores.state.users[0].user[0].auth0Sub, "auth0|legacy-sub");
+});
+
 test("POST /api/createUser requires auth, normalizes email and returns 409 on duplicates", async () => {
 	const stores = setup();
 	const app = makeApp(stores);
@@ -371,6 +390,26 @@ test("POST /api/createUser requires auth, normalizes email and returns 409 on du
 		.set(...bearer(tokenA()))
 		.send({ email: "a@example.com" });
 	assert.equal(duplicateExisting.status, 409);
+
+	const noEmailToken = tokenFor("auth0|creator-noemail", undefined);
+	const noEmail = await request(app)
+		.post("/api/createUser")
+		.set(...bearer(noEmailToken))
+		.send({ email: "victim@example.com" });
+	assert.equal(noEmail.status, 400);
+	assert.deepEqual(noEmail.body, { error: "Email claim required" });
+	assert.equal(
+		stores.state.users.some((doc) =>
+			doc.user.some((entry) => entry.email === "victim@example.com")
+		),
+		false
+	);
+
+	const mismatch = await request(app)
+		.post("/api/createUser")
+		.set(...bearer(tokenFor("auth0|creator-mismatch", "match@example.com")))
+		.send({ email: "different@example.com" });
+	assert.equal(mismatch.status, 403);
 
 	const legacyStores = setup();
 	const legacyApp = makeApp(legacyStores, { authRequired: false });
