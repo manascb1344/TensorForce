@@ -46,7 +46,7 @@ Flask-WTF==1.2.1
 fonttools==4.47.2
 frozendict==2.4.0
 frozenlist==1.4.1
-fsspec==2023.12.2
+fsspec==2026.9.0
 greenlet==3.0.3
 h11==0.14.0
 html5lib==1.1
