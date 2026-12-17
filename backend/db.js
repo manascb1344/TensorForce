@@ -1,15 +1,28 @@
 import { createUserDetailsModel } from "./userDetails.js";
 import { createModelDetailsModel } from "./modelDetails.js";
 
-export function connectDatabases({ mongoUri, modelsUri }) {
-	const customers = mongoUri ? createUserDetailsModel(mongoUri) : null;
-	const models = modelsUri ? createModelDetailsModel(modelsUri) : null;
+export function connectDatabases({
+	mongoUri,
+	modelsUri,
+	mongoServerSelectionTimeoutMs,
+	mongoMaxPoolSize,
+}) {
+	const options = {
+		serverSelectionTimeoutMs: mongoServerSelectionTimeoutMs,
+		maxPoolSize: mongoMaxPoolSize,
+	};
+	const customers = mongoUri ? createUserDetailsModel(mongoUri, options) : null;
+	const models = modelsUri ? createModelDetailsModel(modelsUri, options) : null;
 
 	if (!customers) {
-		console.warn("MONGODB_URI is not set; customer database features are disabled.");
+		console.warn(
+			"MONGODB_URI is not set; customer database features are disabled."
+		);
 	}
 	if (!models) {
-		console.warn("MONGODB_MODELS_URI is not set; model database features are disabled.");
+		console.warn(
+			"MONGODB_MODELS_URI is not set; model database features are disabled."
+		);
 	}
 
 	return {

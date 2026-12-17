@@ -12,24 +12,48 @@ loadEnv({ path: rootEnvPath });
 const { getConfig } = await import("./config.js");
 const { connectDatabases } = await import("./db.js");
 const { createApp } = await import("./app.js");
+const { createLogger } = await import("./src/utils/logger.js");
+const { createMetrics } = await import("./src/utils/metrics.js");
+const { createShutdown } = await import("./src/utils/shutdown.js");
 
 const config = getConfig();
+const logger = createLogger({
+	level: config.logLevel,
+	service: "tensorforce-backend",
+});
+const metrics = createMetrics();
 const { UserDetails, ModelDetails, close } = connectDatabases(config);
-const app = createApp({ config, UserDetails, ModelDetails });
+const app = createApp({ config, UserDetails, ModelDetails, logger, metrics });
 
 const server = app.listen(config.port, () => {
-	console.log(`App is Running on http://localhost:${config.port}`);
+	logger.info(`App is Running on http://localhost:${config.port}`, {
+		port: config.port,
+	});
 });
 
-const shutdown = (signal) => {
-	console.log(`${signal} received; shutting down`);
-	server.close(async () => {
-		await close();
-		process.exit(0);
-	});
-};
+server.on("error", (error) => {
+	logger.error("Server error", { error });
+});
+
+const shutdown = createShutdown({
+	server,
+	close,
+	timeoutMs: config.shutdownTimeoutMs,
+	exit: (code) => process.exit(code),
+	logger,
+});
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+process.on("unhandledRejection", (reason) => {
+	logger.error("Unhandled rejection", { error: reason });
+	shutdown("unhandledRejection", 1);
+});
+
+process.on("uncaughtException", (error) => {
+	logger.error("Uncaught exception", { error });
+	shutdown("uncaughtException", 1);
+});
 
 export { app };
