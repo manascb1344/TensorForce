@@ -39,7 +39,8 @@
 		"styled-components": "^6.1.8",
 		"typescript": "^5.4.2",
 		"tippy.js": "^6.3.7",
-		"ag-grid-community": "^31.1.1"
+		"ag-grid-community": "^31.1.1",
+		"lodash": "^4.17.21"
 	},
 	"devDependencies": {
 		"@vitejs/plugin-react": "^4.2.1",
