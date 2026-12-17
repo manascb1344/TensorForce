@@ -1,4 +1,54 @@
-**/.ipynb_checkpoints/
-**/node_modules/
-**/logs/
+# Environment and secrets
+.env
+.env.*
+!.env.example
 
+# Dependencies and build output
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/coverage/
+*.local
+
+# Logs
+**/logs/
+**.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ML model weights and generated artifacts
+*.h5
+*.keras
+*.pkl
+*.joblib
+*.pb
+ML/ManasTest/models/
+ML/ManasTest/checkpoint.txt
+ML/model1/model_experiments/
+ML/model1/tuner_results/
+ML/model1/normalized_output.csv
+ML/model1/processed_data.csv
+ML/model1/reshaped_output.csv
+
+# Worktrees and editor/OS files
+.worktrees/
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
