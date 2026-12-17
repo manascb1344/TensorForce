@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: tensorforce
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/manascb1344/tensorforce-backend
+    newName: ghcr.io/manascb1344/tensorforce-backend
+    newTag: latest
+  - name: ghcr.io/manascb1344/tensorforce-webd
+    newName: ghcr.io/manascb1344/tensorforce-webd
+    newTag: latest
+  - name: ghcr.io/manascb1344/tensorforce-ml-news
+    newName: ghcr.io/manascb1344/tensorforce-ml-news
+    newTag: latest
