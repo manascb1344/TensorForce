@@ -143,6 +143,8 @@ yarn install
 
 The backend reads `.env` from the repository root (via `dotenv`) and stores MongoDB URIs and Alpaca keys in `MONGODB_URI`, `MONGODB_MODELS_URI`, `ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY`.
 
+Auth0 JWT verification, AES-256-GCM key encryption, ownership rules, the encrypted-key migration runbook and the per-user `/api/alpaca/*` proxy are documented in [docs/AUTH.md](docs/AUTH.md).
+
 ### Machine Learning Setup
 
 ```bash
