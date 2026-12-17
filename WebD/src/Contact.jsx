@@ -25,11 +25,6 @@ const Contact = () => {
 	const sendEmail = async (e) => {
 		e.preventDefault();
 
-		const formData = new FormData(form.current);
-		const name = formData.get("user_name");
-		const email = formData.get("user_email");
-		const message = formData.get("message");
-
 		try {
 			if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) {
 				toast.error("Email service is not configured");

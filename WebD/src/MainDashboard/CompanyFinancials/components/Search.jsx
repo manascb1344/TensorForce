@@ -9,7 +9,7 @@ import StockContext from "../context/StockContext";
 const Search = () => {
 	const { currentMode } = useStateContext();
 
-	const { stockSymbol, setStockSymbol } = useContext(StockContext);
+	const { setStockSymbol } = useContext(StockContext);
 
 	const [input, setInput] = useState("");
 	const [bestMatches, setBestMatches] = useState([]);

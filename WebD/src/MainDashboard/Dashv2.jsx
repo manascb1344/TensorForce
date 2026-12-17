@@ -38,10 +38,7 @@ const Dashv2 = () => {
 						userData
 					);
 
-					if (response.status === 200) {
-						const responseData = response.data;
-						// console.log("Response data:", responseData);
-					} else {
+					if (response.status !== 200) {
 						console.error("Error sending user data");
 					}
 				} catch (error) {

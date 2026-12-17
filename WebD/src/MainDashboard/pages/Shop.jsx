@@ -5,7 +5,7 @@ import { Header } from "../components";
 import { API_BASE_URL } from "../../config";
 
 const Shop = () => {
-	const { isAuthenticated, user, isLoading } = useAuth0();
+	const { user, isLoading } = useAuth0();
 	const [modelDetails, setModelDetails] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
@@ -69,7 +69,7 @@ const Shop = () => {
 				}
 
 				setLoading(false);
-			} catch (error) {
+			} catch {
 				setError("Internal server error");
 				setLoading(false);
 			}
