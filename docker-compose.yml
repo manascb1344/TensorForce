@@ -1,0 +1,78 @@
+name: tensorforce
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    image: tensorforce-backend:local
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      MONGODB_URI: ${MONGODB_URI:-}
+      MONGODB_MODELS_URI: ${MONGODB_MODELS_URI:-}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
+      APCA_API_KEY_ID: ${APCA_API_KEY_ID:-}
+      APCA_API_SECRET_KEY: ${APCA_API_SECRET_KEY:-}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  webd:
+    build:
+      context: .
+      dockerfile: docker/webd.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000}
+        VITE_SENTIMENT_API_URL: ${VITE_SENTIMENT_API_URL:-http://localhost:5050/get_sentiment}
+        VITE_AUTH0_DOMAIN: ${VITE_AUTH0_DOMAIN:-}
+        VITE_AUTH0_CLIENT_ID: ${VITE_AUTH0_CLIENT_ID:-}
+        VITE_ALPACA_API_KEY: ${VITE_ALPACA_API_KEY:-}
+        VITE_ALPACA_API_SECRET: ${VITE_ALPACA_API_SECRET:-}
+        VITE_FINNHUB_API_KEY: ${VITE_FINNHUB_API_KEY:-}
+        VITE_FMP_API_KEY: ${VITE_FMP_API_KEY:-}
+        VITE_EMAILJS_SERVICE_ID: ${VITE_EMAILJS_SERVICE_ID:-}
+        VITE_EMAILJS_TEMPLATE_ID: ${VITE_EMAILJS_TEMPLATE_ID:-}
+        VITE_EMAILJS_PUBLIC_KEY: ${VITE_EMAILJS_PUBLIC_KEY:-}
+    image: tensorforce-webd:local
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  ml-news:
+    build:
+      context: .
+      dockerfile: docker/ml-news.Dockerfile
+    image: tensorforce-ml-news:local
+    ports:
+      - "5050:5050"
+    environment:
+      SENTIMENT_PORT: "5050"
+      SENTIMENT_HOST: 0.0.0.0
+      SENTIMENT_CORS_ORIGIN: ${SENTIMENT_CORS_ORIGIN:-http://localhost:8080}
+      SENTIMENT_SYMBOL: ${SENTIMENT_SYMBOL:-SPY}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5050/health', timeout=2)"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
