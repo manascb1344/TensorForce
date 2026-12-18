@@ -19,11 +19,7 @@ export const buildAuth0AuthorizationParams = (redirectUri) => {
 	return params;
 };
 
-export const backendUrl = stripTrailingSlash(
-	env.VITE_API_BASE_URL ||
-		env.VITE_BACKEND_URL ||
-		"https://tensorforce-backend.onrender.com"
-);
+export const backendUrl = stripTrailingSlash(env.VITE_API_BASE_URL || "");
 
 export const emailjs = {
 	serviceId: env.VITE_EMAILJS_SERVICE_ID || "",

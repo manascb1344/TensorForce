@@ -51,8 +51,10 @@ function installAuth({ token = "token-1" } = {}) {
 	return { getAccessTokenSilently, loginWithRedirect };
 }
 
+const parseRequestUrl = (url) => new URL(url, "http://localhost");
+
 function requestUrl(fetchMock, index = 0) {
-	return new URL(fetchMock.mock.calls[index][0]);
+	return parseRequestUrl(fetchMock.mock.calls[index][0]);
 }
 
 describe("Alpaca proxy client", () => {
@@ -126,7 +128,7 @@ describe("Alpaca proxy client", () => {
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			const [url, init] = fetchMock.mock.calls[0];
 			expect(url).toBe(`${backendUrl}${expectedPath}`);
-			expect(new URL(url).host).toBe(new URL(backendUrl).host);
+			expect(parseRequestUrl(url).host).toBe(parseRequestUrl(backendUrl).host);
 			expect(headerValue(init, "Authorization")).toBe("Bearer token-1");
 			const headerNames = Object.keys(init.headers || {}).map((key) =>
 				key.toLowerCase()
@@ -290,7 +292,7 @@ describe("Alpaca proxy client", () => {
 		).resolves.toEqual(raw);
 
 		const [url, init] = fetchMock.mock.calls[0];
-		const parsed = new URL(url);
+		const parsed = parseRequestUrl(url);
 		expect(parsed.pathname).toBe("/api/alpaca/bars/MSFT");
 		expect(parsed.search).toBe("");
 		expect(init.signal).toBe(controller.signal);
