@@ -39,10 +39,22 @@ const fetchSentimentRows = (symbols, signal) =>
         const score = normalizeSentiment(
           Array.isArray(result) ? result[0]?.stocktwitsSentiment : null
         );
-        return { id: symbol, symbol, score };
+        if (score === null) {
+          return {
+            id: symbol,
+            symbol,
+            score: null,
+            error: "No sentiment data returned.",
+          };
+        }
+        return { id: symbol, symbol, score, error: null };
       } catch (err) {
-        if (err?.name === "AbortError") throw err;
-        return { id: symbol, symbol, score: null };
+        if (err?.name === "AbortError" || signal?.aborted) throw err;
+        const message =
+          typeof err?.message === "string" && err.message.trim()
+            ? err.message.trim()
+            : "Unavailable";
+        return { id: symbol, symbol, score: null, error: message };
       }
     })
   );
@@ -54,37 +66,51 @@ const SentimentPage = () => {
   );
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(null);
 
   const rows = Array.isArray(data) ? data : [];
+  const failedRows = rows.filter((row) => row?.error);
 
   const handleAddSymbol = async (event) => {
     event.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) {
-      toast.error("Enter a symbol or company name to search.");
+      const message = "Enter a symbol or company name to search.";
+      setSearchError(message);
+      toast.error(message);
       return;
     }
     setSearching(true);
+    setSearchError(null);
     try {
       const results = await api.fmpSearch(trimmed);
       const found = (Array.isArray(results) ? results : [])
         .map((item) => item?.symbol)
         .filter((symbol) => typeof symbol === "string" && symbol.trim());
       if (found.length === 0) {
-        toast.error(`No symbols found for "${trimmed}".`);
+        const message = `No symbols found for "${trimmed}".`;
+        setSearchError(message);
+        toast.error(message);
         return;
       }
       const existing = new Set(rows.map((row) => row.symbol));
       const fresh = found.filter((symbol) => !existing.has(symbol));
       if (fresh.length === 0) {
-        toast.error("That symbol is already in the list.");
+        const message = "That symbol is already in the list.";
+        setSearchError(message);
+        toast.error(message);
         return;
       }
       const added = await fetchSentimentRows(fresh, undefined);
       setData((prev) => [...(Array.isArray(prev) ? prev : []), ...added]);
       setQuery("");
     } catch (err) {
-      toast.error(err?.message || "Symbol search failed. Try again.");
+      const message =
+        typeof err?.message === "string" && err.message.trim()
+          ? err.message.trim()
+          : "Symbol search failed. Try again.";
+      setSearchError(message);
+      toast.error(message);
     } finally {
       setSearching(false);
     }
@@ -106,8 +132,23 @@ const SentimentPage = () => {
       key: "sentiment",
       label: "Sentiment",
       align: "left",
-      render: (row) => scoreLabel(row),
+      render: (row) => (row.error ? "Unavailable" : scoreLabel(row)),
     },
+    ...(failedRows.length > 0
+      ? [
+          {
+            key: "error",
+            label: "Error",
+            align: "left",
+            render: (row) =>
+              row.error ? (
+                <span className="text-negative">{row.error}</span>
+              ) : (
+                "OK"
+              ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -126,7 +167,7 @@ const SentimentPage = () => {
           label="Add a symbol"
           htmlFor="sentiment-search"
           className="w-full max-w-xs"
-          error={undefined}
+          error={searchError || undefined}
         >
           <input
             id="sentiment-search"
@@ -134,7 +175,10 @@ const SentimentPage = () => {
             type="text"
             placeholder="e.g. AMD or Apple"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              if (searchError) setSearchError(null);
+            }}
           />
         </Field>
         <Button type="submit" loading={searching} disabled={searching}>
@@ -149,6 +193,17 @@ const SentimentPage = () => {
           state="error"
           message={error.message}
           onRetry={retry}
+          retryLabel="Retry"
+        />
+      )}
+
+      {!loading && !error && failedRows.length > 0 && (
+        <StateMessage
+          state="error"
+          title="Some symbols could not be loaded"
+          message={`${failedRows.map((row) => row.symbol).join(", ")}: ${failedRows[0].error}`}
+          onRetry={retry}
+          retryLabel="Retry"
         />
       )}
 

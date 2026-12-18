@@ -40,7 +40,6 @@ Build images from the repository root:
 docker build -f docker/backend.Dockerfile -t tensorforce-backend:local .
 docker build -f docker/webd.Dockerfile \
   --build-arg VITE_API_BASE_URL=http://localhost:5000 \
-  --build-arg VITE_SENTIMENT_API_URL=http://localhost:5050/get_sentiment \
   -t tensorforce-webd:local .
 docker build -f docker/ml-news.Dockerfile -t tensorforce-ml-news:local .
 ```
@@ -83,7 +82,8 @@ Services and ports:
 - `ml-news`: host `5050` -> container `5050`, `SENTIMENT_HOST=0.0.0.0`, healthcheck on `GET /health`.
 
 Optional environment variables: `NODE_ENV`, `MONGODB_URI`, `MONGODB_MODELS_URI`,
-`ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `CORS_ORIGINS`,
+`ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `FINNHUB_API_KEY`,
+`FMP_API_KEY`, `SENTIMENT_API_URL`, `UPSTREAM_TIMEOUT_MS`, `CORS_ORIGINS`,
 `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `AUTH0_JWKS_URI`, `AUTH_REQUIRED`,
 `API_KEY_ENCRYPTION_KEY`, `API_KEY_ENCRYPTION_KEY_ID`, `SENTIMENT_CORS_ORIGIN`, `SENTIMENT_SYMBOL`,
 and the `VITE_*` build arguments. Leave them empty for a UI-only smoke test in development mode;
@@ -125,13 +125,13 @@ Repository secret:
 Optional WebD build configuration (the workflow passes them to the WebD image build; omitted values
 become empty strings):
 
-- Variables: `VITE_API_BASE_URL`, `VITE_SENTIMENT_API_URL`, `VITE_AUTH0_DOMAIN`,
+- Variables: `VITE_API_BASE_URL`, `VITE_AUTH0_DOMAIN`,
   `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_AUTH0_SCOPE`,
   `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`,
   `VITE_EMAILJS_PUBLIC_KEY`. `VITE_AUTH0_AUDIENCE` must match the backend
   `AUTH0_AUDIENCE`; `VITE_AUTH0_SCOPE` defaults to `openid profile email` in the
-  WebD build when omitted.
-- Secrets: `VITE_FINNHUB_API_KEY`, `VITE_FMP_API_KEY`.
+  WebD build when omitted. Private Finnhub/FMP keys and the sentiment URL are
+  server-only settings on the backend, never WebD build arguments.
 
 Protect the `production` GitHub environment with required reviewers if you want manual approval
 before deployment. The workflow never prints secret values.
@@ -167,6 +167,8 @@ kubectl -n tensorforce create secret generic backend-secrets \
   --from-literal=ALPACA_API_SECRET='...' \
   --from-literal=APCA_API_KEY_ID='...' \
   --from-literal=APCA_API_SECRET_KEY='...' \
+  --from-literal=FINNHUB_API_KEY='...' \
+  --from-literal=FMP_API_KEY='...' \
   --from-literal=AUTH0_DOMAIN='...' \
   --from-literal=AUTH0_AUDIENCE='...' \
   --from-literal=API_KEY_ENCRYPTION_KEY='...'
@@ -187,7 +189,8 @@ complete.
 `deploy/k8s/base/` contains:
 
 - `namespace.yaml`: namespace `tensorforce`.
-- `backend-configmap.yaml`: `NODE_ENV=production`, `PORT=5000`, placeholder `CORS_ORIGINS`.
+- `backend-configmap.yaml`: `NODE_ENV=production`, `PORT=5000`, placeholder `CORS_ORIGINS`,
+  `SENTIMENT_API_URL=http://ml-news:5050/get_sentiment`, `UPSTREAM_TIMEOUT_MS=8000`.
 - `ml-news-configmap.yaml`: `SENTIMENT_PORT=5050`, `SENTIMENT_HOST=0.0.0.0`, `SENTIMENT_SYMBOL=SPY`,
   placeholder `SENTIMENT_CORS_ORIGIN`.
 - `secret.example.yaml`: placeholder-only Secret template (not applied).

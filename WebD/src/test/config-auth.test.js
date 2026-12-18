@@ -74,4 +74,18 @@ describe("auth config", () => {
 		});
 		expect("audience" in params).toBe(false);
 	});
+
+	it("does not expose private market provider configuration", async () => {
+		const config = await loadConfig({});
+
+		expect(config.sentimentUrl).toBeUndefined();
+		expect(config.finnhubToken).toBeUndefined();
+		expect(config.fmpKey).toBeUndefined();
+		expect(config.baseUrls).toBeUndefined();
+		expect(config.SENTIMENT_API_URL).toBeUndefined();
+		expect(config.config.sentimentUrl).toBeUndefined();
+		expect(config.config.finnhubToken).toBeUndefined();
+		expect(config.config.fmpKey).toBeUndefined();
+		expect(config.config.baseUrls).toBeUndefined();
+	});
 });

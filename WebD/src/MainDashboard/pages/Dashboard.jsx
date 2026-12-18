@@ -88,8 +88,21 @@ const Dashboard = () => {
 							aria-hidden="true"
 							className="inline-block h-4 w-24 animate-pulse rounded bg-raised"
 						/>
+					) : clockApi.error ? (
+						<span role="alert" className="text-sm text-negative">
+							Market status unavailable
+							{clockApi.error.message
+								? `: ${clockApi.error.message}`
+								: ""}
+						</span>
+					) : typeof clockApi.data?.is_open === "boolean" ? (
+						<StatusBadge
+							status={clockApi.data.is_open ? "open" : "closed"}
+						/>
 					) : (
-						<StatusBadge status={clockApi.data?.is_open ? "open" : "closed"} />
+						<span className="text-sm text-muted">
+							Market status unavailable
+						</span>
 					)
 				}
 			/>
@@ -133,7 +146,10 @@ const Dashboard = () => {
 						<StateMessage
 							state="error"
 							title="Sentiment unavailable"
-							message="Could not load market sentiment."
+							message={
+								sentimentApi.error.message ||
+								"Could not load market sentiment."
+							}
 							onRetry={sentimentApi.retry}
 						/>
 					) : sentimentApi.loading ? (

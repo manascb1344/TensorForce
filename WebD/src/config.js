@@ -25,29 +25,13 @@ export const backendUrl = stripTrailingSlash(
 		"https://tensorforce-backend.onrender.com"
 );
 
-export const sentimentUrl =
-	env.VITE_SENTIMENT_API_URL ||
-	env.VITE_SENTIMENT_URL ||
-	"http://localhost:5050/get_sentiment";
-
-export const finnhubToken =
-	env.VITE_FINNHUB_API_KEY || env.VITE_FINNHUB_TOKEN || "";
-
-export const fmpKey = env.VITE_FMP_API_KEY || env.VITE_FMP_KEY || "";
-
 export const emailjs = {
 	serviceId: env.VITE_EMAILJS_SERVICE_ID || "",
 	templateId: env.VITE_EMAILJS_TEMPLATE_ID || "",
 	publicKey: env.VITE_EMAILJS_PUBLIC_KEY || "",
 };
 
-export const baseUrls = {
-	finnhub: "https://finnhub.io/api/v1",
-	fmp: "https://financialmodelingprep.com/api",
-};
-
 export const API_BASE_URL = backendUrl;
-export const SENTIMENT_API_URL = sentimentUrl;
 export const AUTH0_DOMAIN = auth0Domain;
 export const AUTH0_CLIENT_ID = auth0ClientId;
 export const AUTH0_AUDIENCE = auth0Audience;
@@ -58,11 +42,7 @@ export const config = {
 	auth0Audience,
 	auth0Scope,
 	backendUrl,
-	sentimentUrl,
-	finnhubToken,
-	fmpKey,
 	emailjs,
-	baseUrls,
 };
 
 export default config;

@@ -14,14 +14,18 @@ const Search = () => {
 	const [input, setInput] = useState("");
 	const [results, setResults] = useState([]);
 	const [searching, setSearching] = useState(false);
+	const [searchError, setSearchError] = useState(null);
 	const [open, setOpen] = useState(false);
 	const [activeIndex, setActiveIndex] = useState(-1);
 	const debounceRef = useRef(null);
+	const abortRef = useRef(null);
+	const searchIdRef = useRef(0);
 	const rootRef = useRef(null);
 
 	useEffect(
 		() => () => {
 			if (debounceRef.current) clearTimeout(debounceRef.current);
+			if (abortRef.current) abortRef.current.abort();
 		},
 		[]
 	);
@@ -38,48 +42,104 @@ const Search = () => {
 		};
 	}, []);
 
-	const runSearch = async (query) => {
+	const cancelSearch = () => {
+		if (debounceRef.current) {
+			clearTimeout(debounceRef.current);
+			debounceRef.current = null;
+		}
+		if (abortRef.current) {
+			abortRef.current.abort();
+			abortRef.current = null;
+		}
+		searchIdRef.current += 1;
+		setSearching(false);
+	};
+
+	const runSearch = async (query, controller, requestId) => {
 		setSearching(true);
+		setSearchError(null);
 		setActiveIndex(-1);
 		try {
-			const data = await searchSymbol(query);
-			const matches = (data?.result || []).slice(0, 8);
+			const data = await searchSymbol(query, controller.signal);
+			if (controller.signal.aborted || requestId !== searchIdRef.current) {
+				return;
+			}
+			if (
+				!data ||
+				typeof data !== "object" ||
+				!Array.isArray(data.result)
+			) {
+				setResults([]);
+				setOpen(false);
+				setSearchError("The search response was malformed.");
+				return;
+			}
+			const matches = data.result.slice(0, 8);
 			setResults(matches);
 			setOpen(matches.length > 0);
-		} catch {
+		} catch (error) {
+			if (
+				error?.name === "AbortError" ||
+				controller.signal.aborted ||
+				requestId !== searchIdRef.current
+			) {
+				return;
+			}
 			setResults([]);
 			setOpen(false);
+			setSearchError(
+				typeof error?.message === "string" && error.message.trim()
+					? error.message.trim()
+					: "Symbol search failed. Try again."
+			);
 		} finally {
-			setSearching(false);
+			if (requestId === searchIdRef.current) {
+				setSearching(false);
+			}
+			if (abortRef.current === controller) {
+				abortRef.current = null;
+			}
 		}
 	};
 
 	const handleChange = (event) => {
 		const next = event.target.value;
 		setInput(next);
-		if (debounceRef.current) clearTimeout(debounceRef.current);
+		cancelSearch();
+		setSearchError(null);
+		setActiveIndex(-1);
 		if (!next.trim()) {
 			setResults([]);
 			setOpen(false);
 			return;
 		}
-		debounceRef.current = setTimeout(() => runSearch(next.trim()), DEBOUNCE_MS);
+		const controller = new AbortController();
+		abortRef.current = controller;
+		const requestId = searchIdRef.current;
+		debounceRef.current = setTimeout(() => {
+			debounceRef.current = null;
+			runSearch(next.trim(), controller, requestId);
+		}, DEBOUNCE_MS);
 	};
 
 	const commit = (value) => {
-		const next = String(value ?? "").trim();
+		const next = String(value ?? "").trim().toUpperCase();
 		if (!next) return;
+		cancelSearch();
 		setStockSymbol(next);
 		setInput("");
 		setResults([]);
+		setSearchError(null);
 		setActiveIndex(-1);
 		setOpen(false);
 	};
 
 	const handleKeyDown = (event) => {
 		if (event.key === "Escape") {
+			cancelSearch();
 			setInput("");
 			setResults([]);
+			setSearchError(null);
 			setOpen(false);
 			setActiveIndex(-1);
 			return;
@@ -143,8 +203,10 @@ const Search = () => {
 							type="button"
 							aria-label="Clear search"
 							onClick={() => {
+								cancelSearch();
 								setInput("");
 								setResults([]);
+								setSearchError(null);
 								setOpen(false);
 								setActiveIndex(-1);
 							}}
@@ -163,6 +225,14 @@ const Search = () => {
 					</button>
 				</div>
 			</div>
+			{searchError && (
+				<p
+					role="alert"
+					className="mt-1 text-xs text-negative"
+				>
+					{searchError}
+				</p>
+			)}
 			{dropdownOpen && (
 				<SearchResults
 					results={results}

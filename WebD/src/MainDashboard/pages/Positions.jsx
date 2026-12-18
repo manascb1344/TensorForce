@@ -11,13 +11,35 @@ import {
 } from "../../components/ui";
 import { signed } from "../../lib/format";
 
-const fetchPositionsData = (signal) =>
-  Promise.all([api.getPositions(signal), api.getAccount(signal)]).then(
-    ([positions, account]) => ({
-      positions: Array.isArray(positions) ? positions : [],
-      account: account && typeof account === "object" ? account : {},
-    })
-  );
+const malformedResponse = (message, data) => {
+  const error = new Error(message);
+  error.kind = "malformed";
+  error.code = "MALFORMED_RESPONSE";
+  error.status = null;
+  error.data = data ?? null;
+  return error;
+};
+
+const fetchPositionsData = async (signal) => {
+  const [positions, account] = await Promise.all([
+    api.getPositions(signal),
+    api.getAccount(signal),
+  ]);
+  if (!Array.isArray(positions)) {
+    throw malformedResponse(
+      "The positions response was malformed.",
+      positions
+    );
+  }
+  if (
+    !account ||
+    typeof account !== "object" ||
+    Array.isArray(account)
+  ) {
+    throw malformedResponse("The account response was malformed.", account);
+  }
+  return { positions, account };
+};
 
 const Positions = () => {
   const { data, loading, error, retry } = useApi(fetchPositionsData, []);

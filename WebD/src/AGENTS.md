@@ -44,12 +44,13 @@ src/
 - Routing with `react-router-dom` v6; navigation uses `<Link>`/`useNavigate`; Vercel rewrite serves deep links.
 - Data: raw `fetch` inline in components (headers repeated); `axios` only in `Dashv2.jsx` + legacy `Dashboard.jsx`.
 - Env: `import.meta.env.VITE_*` only (`VITE_AUTH0_DOMAIN/CLIENT_ID`, `VITE_AUTH0_AUDIENCE/SCOPE`); none are in root `.env`.
-- Alpaca trading/data calls go through `backendRequest` to `/api/alpaca/*` with Bearer auth; no Alpaca keys or hosts live in client code.
+- Alpaca trading/data calls go through `backendRequest` to `/api/alpaca/*` with Bearer auth; market data (Finnhub/FMP/sentiment) goes through `/api/market/*` with Bearer auth; no private provider keys or hosts live in client code.
+- EmailJS public IDs (`Contact.jsx`) are the documented browser-side public-key exception.
 - Landing uses Tailwind tokens + Lottie (`react-lottie`); dashboard uses Tailwind dark palette + ApexCharts, gauge, calendar heatmap, TradingView widget, AG Grid.
 
 ## ANTI-PATTERNS
 - Dead/duplicate modules: `routes/Root.jsx` = copy of `App.jsx`; `Dashboard.jsx` unrouted; `ProtectedRoute` unused; `Login/` duplicates Auth0 buttons elsewhere.
 - Same-name components in different trees: `Navbar`, `Footer`, `Button`, `Header` exist in both `components/` and `MainDashboard/components/` — edit the one imported by the right tree.
-- Hardcoded external URLs/keys in source: `tensorforce-backend.onrender.com` (legacy Dashboard), `localhost:5050` (Dashboard sentiment), EmailJS keys (`Contact.jsx`), Finnhub/FMP keys (CompanyFinancials/SentimentPage); `main.jsx` has commented Syncfusion license code.
+- Hardcoded external URLs in source: `tensorforce-backend.onrender.com` fallback in `config.js`; EmailJS public IDs (`Contact.jsx`) are the documented public-key exception; `main.jsx` has commented Syncfusion license code.
 - `AppRoutes.jsx` has a no-op `isLoading` effect (recursive `setTimeout`, no cleanup) and no route guard; components (`MainDashboard/components/Navbar.jsx`, `UserProfile.jsx`, `pages/Shop.jsx`, `pages/Profile.jsx`) dereference `user` without guards.
 - `ContextProvider` writes theme to `localStorage` but never initializes from it; `main.jsx` renders `Analytics`/`SpeedInsights` inside the router.

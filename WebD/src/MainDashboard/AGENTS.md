@@ -3,7 +3,7 @@
 **Why this file:** score 9 — 51 source files, 5 subdirs; the dashboard app is a distinct domain with its own routes, state and data sources.
 
 ## OVERVIEW
-Dashboard SPA mounted at `/dashboardv2/*`: shell (Sidebar/Navbar/ThemeSettings), 10 route views and theme state; talks to the Render backend for Alpaca trading/data, the local Flask sentiment API, and provider APIs.
+Dashboard SPA mounted at `/dashboardv2/*`: shell (Sidebar/Navbar/ThemeSettings), 10 route views and theme state; data comes from the backend (`/api/alpaca/*`, `/api/market/*`, `/news`, and model/key routes).
 
 ## STRUCTURE
 ```
@@ -19,23 +19,24 @@ MainDashboard/
 ## WHERE TO LOOK
 | Route | Page | Data source / notes |
 |-------|------|---------------------|
-| `/`, `/dashboard` | `pages/Dashboard.jsx` | Alpaca `/v2/account` + `/v2/clock`; `http://localhost:5050/get_sentiment` (fetched but ignored; gauge gets hardcoded `0.76`) |
-| `/positions` | `pages/Positions.jsx` | Alpaca `/v2/positions` + `/v2/account`; AG Grid + Apex donut |
-| `/orders` | `pages/Orders.jsx` | Alpaca `/v2/orders?status=all&limit=100`; AG Grid |
+| `/`, `/dashboard` | `pages/Dashboard.jsx` | backend `/api/alpaca/account`, `/api/alpaca/clock`, `/api/market/sentiment`; visible error states |
+| `/positions` | `pages/Positions.jsx` | backend `/api/alpaca/positions` + `/api/alpaca/account`; DataTable + exposure bars |
+| `/orders` | `pages/Orders.jsx` | backend `/api/alpaca/orders?status=all&limit=100`; DataTable |
 | `/news` | `pages/News.jsx` | backend `GET /news` |
-| `/heatmap` | `pages/Heatmap.jsx` | Alpaca portfolio history; react-calendar-heatmap |
-| `/sentiment` | `pages/SentimentPage.jsx` | Financial Modeling Prep API (hardcoded key ×3); AG Grid |
+| `/heatmap` | `pages/Heatmap.jsx` | backend `/api/alpaca/account/portfolio/history`; react-calendar-heatmap |
+| `/sentiment` | `pages/SentimentPage.jsx` | backend `/api/market/fmp/social-sentiment` + `/api/market/fmp/search`; DataTable |
 | `/shop` | `pages/Shop.jsx` | backend `/api/fetchModelDetails`, `/api/keys/:email`, `/api/models/buyers/*` |
 | `/profile` | `pages/Profile.jsx` | Auth0 user + backend `/api/keys/:email`, `/api/updateKeys`; MUI |
-| `/contribute` | `pages/Contribute.jsx` | mock submit via ContextProvider `isSubmitted` (no API) |
-| `/financials` | `CompanyFinancials/CompanyFinancials.jsx` | Finnhub/TradingView/Alpaca; see `CompanyFinancials/AGENTS.md` |
+| `/contribute` | `pages/Contribute.jsx` | backend `POST /api/models/add` with status-mapped errors |
+| `/financials` | `CompanyFinancials/CompanyFinancials.jsx` | backend `/api/market/finnhub/*`, TradingView, `/api/alpaca/orders`; see `CompanyFinancials/AGENTS.md` |
 
 Supporting widgets: `components/Sidebar.jsx` builds nav from `data/dummy.jsx` `links` (`/dashboardv2/${link.name}`); `components/QuickTrade.jsx` posts Alpaca orders and fetches latest bars; `components/Charts/AreaChart.jsx` uses Alpaca portfolio history; `components/MarketSentiment.jsx` gauge; `components/RecentTrnx.jsx` Alpaca activities.
 
 ## CONVENTIONS
 - Theme/menu state via `useStateContext()`: `activeMenu`, `currentColor`, `currentMode` (`"Dark"`/`"Light"`), `themeSettings`; `Dashv2` toggles the `dark` class; `localStorage` is written (`themeMode`, `colorMode`) but never read back.
 - Alpaca trading/data calls use the `lib/api.js` helpers routed through the backend `/api/alpaca/*` proxy with Bearer auth; no API keys or Alpaca hosts live in components.
-- Backend base URL is hardcoded `https://tensorforce-backend.onrender.com` in `Dashv2`, `pages/News`, `pages/Profile`, `pages/Shop`.
+- Market data (Finnhub/FMP/sentiment) calls use `lib/api.js` routed through the backend `/api/market/*` proxy with Bearer auth; no private provider keys or provider hosts live in components.
+- Backend base URL comes from `config.js` / `lib/api.js` (`VITE_API_BASE_URL`).
 - Icons: `react-icons`; tables: `ag-grid-react` (imports `ag-grid-community/styles/*`); charts: `react-apexcharts`, `react-calendar-heatmap`, `react-gauge-chart`; spinners: `react-spinners`; toasts: `react-toastify`; tooltips: `@tippyjs/react`.
 - Indentation: tabs. New pages go in `pages/` and must be added to `Dashv2.jsx` `<Routes>` (and `pages/index.jsx` if using the barrel).
 

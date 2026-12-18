@@ -25,6 +25,10 @@ services:
       ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
       APCA_API_KEY_ID: ${APCA_API_KEY_ID:-}
       APCA_API_SECRET_KEY: ${APCA_API_SECRET_KEY:-}
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+      FMP_API_KEY: ${FMP_API_KEY:-}
+      SENTIMENT_API_URL: ${SENTIMENT_API_URL:-http://ml-news:5050/get_sentiment}
+      UPSTREAM_TIMEOUT_MS: "${UPSTREAM_TIMEOUT_MS:-8000}"
     healthcheck:
       test:
         - CMD
@@ -42,13 +46,10 @@ services:
       dockerfile: docker/webd.Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000}
-        VITE_SENTIMENT_API_URL: ${VITE_SENTIMENT_API_URL:-http://localhost:5050/get_sentiment}
         VITE_AUTH0_DOMAIN: ${VITE_AUTH0_DOMAIN:-}
         VITE_AUTH0_CLIENT_ID: ${VITE_AUTH0_CLIENT_ID:-}
         VITE_AUTH0_AUDIENCE: ${VITE_AUTH0_AUDIENCE:-}
         VITE_AUTH0_SCOPE: "${VITE_AUTH0_SCOPE:-openid profile email}"
-        VITE_FINNHUB_API_KEY: ${VITE_FINNHUB_API_KEY:-}
-        VITE_FMP_API_KEY: ${VITE_FMP_API_KEY:-}
         VITE_EMAILJS_SERVICE_ID: ${VITE_EMAILJS_SERVICE_ID:-}
         VITE_EMAILJS_TEMPLATE_ID: ${VITE_EMAILJS_TEMPLATE_ID:-}
         VITE_EMAILJS_PUBLIC_KEY: ${VITE_EMAILJS_PUBLIC_KEY:-}

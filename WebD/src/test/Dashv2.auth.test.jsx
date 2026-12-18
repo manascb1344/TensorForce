@@ -26,9 +26,10 @@ vi.mock("@auth0/auth0-react", () => ({
 	}),
 }));
 
-vi.mock("../lib/api", () => ({
-	authenticate: vi.fn(),
-}));
+vi.mock("../lib/api", async (importOriginal) => {
+	const actual = await importOriginal();
+	return { ...actual, authenticate: vi.fn() };
+});
 
 vi.mock("../MainDashboard/components/Sidebar", () => ({
 	default: () => null,
@@ -53,6 +54,7 @@ vi.mock("../MainDashboard/pages/Dashboard", async () => {
 });
 
 import * as api from "../lib/api";
+import { ApiError } from "../lib/api";
 import ContextProvider from "../MainDashboard/contexts/ContextProvider";
 import Dashv2 from "../MainDashboard/Dashv2";
 
@@ -127,9 +129,7 @@ describe("Dashv2 auth sync gate", () => {
 	it("shows a visible error with Retry and mounts children only after the retry succeeds", async () => {
 		api.authenticate
 			.mockRejectedValueOnce(
-				Object.assign(new Error("Service unavailable"), {
-					status: 503,
-				})
+				new ApiError({ status: 503, message: "Service unavailable" })
 			)
 			.mockResolvedValueOnce({ success: true });
 
@@ -151,9 +151,7 @@ describe("Dashv2 auth sync gate", () => {
 
 	it("maps a 400 sync failure to the missing claims message", async () => {
 		api.authenticate.mockRejectedValue(
-			Object.assign(new Error("Email claim required"), {
-				status: 400,
-			})
+			new ApiError({ status: 400, message: "Email claim required" })
 		);
 
 		renderDash("/");
@@ -168,7 +166,7 @@ describe("Dashv2 auth sync gate", () => {
 
 	it("surfaces 403 and 409 sync failures without mounting children", async () => {
 		api.authenticate.mockRejectedValueOnce(
-			Object.assign(new Error("Email not verified"), { status: 403 })
+			new ApiError({ status: 403, message: "Email not verified" })
 		);
 		const first = renderDash("/");
 		expect(await screen.findByText("Email not verified")).toBeTruthy();
@@ -176,8 +174,9 @@ describe("Dashv2 auth sync gate", () => {
 		first.unmount();
 
 		api.authenticate.mockRejectedValueOnce(
-			Object.assign(new Error("Account already linked to another identity"), {
+			new ApiError({
 				status: 409,
+				message: "Account already linked to another identity",
 			})
 		);
 		const second = renderDash("/");
@@ -190,7 +189,7 @@ describe("Dashv2 auth sync gate", () => {
 
 	it("triggers re-login from the Retry action on a 401 failure", async () => {
 		api.authenticate.mockRejectedValue(
-			Object.assign(new Error("Unauthorized"), { status: 401 })
+			new ApiError({ status: 401, message: "Unauthorized" })
 		);
 
 		renderDash("/");
