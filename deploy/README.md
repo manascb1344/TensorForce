@@ -131,8 +131,7 @@ become empty strings):
   `VITE_EMAILJS_PUBLIC_KEY`. `VITE_AUTH0_AUDIENCE` must match the backend
   `AUTH0_AUDIENCE`; `VITE_AUTH0_SCOPE` defaults to `openid profile email` in the
   WebD build when omitted.
-- Secrets: `VITE_ALPACA_API_KEY`, `VITE_ALPACA_API_SECRET`, `VITE_FINNHUB_API_KEY`,
-  `VITE_FMP_API_KEY`.
+- Secrets: `VITE_FINNHUB_API_KEY`, `VITE_FMP_API_KEY`.
 
 Protect the `production` GitHub environment with required reviewers if you want manual approval
 before deployment. The workflow never prints secret values.

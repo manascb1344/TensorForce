@@ -3,7 +3,7 @@
 **Why this file:** score 9 — 51 source files, 5 subdirs; the dashboard app is a distinct domain with its own routes, state and data sources.
 
 ## OVERVIEW
-Dashboard SPA mounted at `/dashboardv2/*`: shell (Sidebar/Navbar/ThemeSettings), 10 route views and theme state; talks directly to Alpaca, a local Flask sentiment API, and the Render backend.
+Dashboard SPA mounted at `/dashboardv2/*`: shell (Sidebar/Navbar/ThemeSettings), 10 route views and theme state; talks to the Render backend for Alpaca trading/data, the local Flask sentiment API, and provider APIs.
 
 ## STRUCTURE
 ```
@@ -34,7 +34,7 @@ Supporting widgets: `components/Sidebar.jsx` builds nav from `data/dummy.jsx` `l
 
 ## CONVENTIONS
 - Theme/menu state via `useStateContext()`: `activeMenu`, `currentColor`, `currentMode` (`"Dark"`/`"Light"`), `themeSettings`; `Dashv2` toggles the `dark` class; `localStorage` is written (`themeMode`, `colorMode`) but never read back.
-- Browser Alpaca calls repeat `APCA-API-KEY-ID`/`APCA-API-SECRET-KEY` headers from `import.meta.env.VITE_ALPACA_API_KEY` / `VITE_ALPACA_API_SECRET` inline in each component.
+- Alpaca trading/data calls use the `lib/api.js` helpers routed through the backend `/api/alpaca/*` proxy with Bearer auth; no API keys or Alpaca hosts live in components.
 - Backend base URL is hardcoded `https://tensorforce-backend.onrender.com` in `Dashv2`, `pages/News`, `pages/Profile`, `pages/Shop`.
 - Icons: `react-icons`; tables: `ag-grid-react` (imports `ag-grid-community/styles/*`); charts: `react-apexcharts`, `react-calendar-heatmap`, `react-gauge-chart`; spinners: `react-spinners`; toasts: `react-toastify`; tooltips: `@tippyjs/react`.
 - Indentation: tabs. New pages go in `pages/` and must be added to `Dashv2.jsx` `<Routes>` (and `pages/index.jsx` if using the barrel).

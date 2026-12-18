@@ -19,9 +19,6 @@ export const buildAuth0AuthorizationParams = (redirectUri) => {
 	return params;
 };
 
-export const alpacaKey = env.VITE_ALPACA_API_KEY || "";
-export const alpacaSecret = env.VITE_ALPACA_API_SECRET || "";
-
 export const backendUrl = stripTrailingSlash(
 	env.VITE_API_BASE_URL ||
 		env.VITE_BACKEND_URL ||
@@ -45,8 +42,6 @@ export const emailjs = {
 };
 
 export const baseUrls = {
-	alpacaTrading: "https://paper-api.alpaca.markets",
-	alpacaData: "https://data.alpaca.markets",
 	finnhub: "https://finnhub.io/api/v1",
 	fmp: "https://financialmodelingprep.com/api",
 };
@@ -57,22 +52,11 @@ export const AUTH0_DOMAIN = auth0Domain;
 export const AUTH0_CLIENT_ID = auth0ClientId;
 export const AUTH0_AUDIENCE = auth0Audience;
 export const AUTH0_SCOPE = auth0Scope;
-export const ALPACA_API_KEY = alpacaKey;
-export const ALPACA_API_SECRET = alpacaSecret;
-
-export const alpacaHeaders = () => ({
-	accept: "application/json",
-	"APCA-API-KEY-ID": alpacaKey,
-	"APCA-API-SECRET-KEY": alpacaSecret,
-});
-
 export const config = {
 	auth0Domain,
 	auth0ClientId,
 	auth0Audience,
 	auth0Scope,
-	alpacaKey,
-	alpacaSecret,
 	backendUrl,
 	sentimentUrl,
 	finnhubToken,

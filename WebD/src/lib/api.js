@@ -1,7 +1,5 @@
 import emailjs from "@emailjs/browser";
 import {
-	alpacaKey,
-	alpacaSecret,
 	backendUrl,
 	baseUrls,
 	emailjs as emailjsConfig,
@@ -213,35 +211,22 @@ function jsonRequestInit(method, payload, options) {
 	};
 }
 
-function alpacaHeaders(extra = {}) {
-	return mergeHeaders(
-		{
-			accept: "application/json",
-			"APCA-API-KEY-ID": alpacaKey,
-			"APCA-API-SECRET-KEY": alpacaSecret,
-		},
-		extra
+export function getAccount(options) {
+	return backendRequest(
+		"/api/alpaca/account",
+		toRequestInit(options)
 	);
 }
 
-export function alpacaRequest(path, init = {}) {
-	const { headers = {}, ...rest } = init || {};
-	return request(`${baseUrls.alpacaTrading}${path}`, {
-		...rest,
-		headers: mergeHeaders(alpacaHeaders(), headers),
-	});
-}
-
-export function getAccount(options) {
-	return alpacaRequest("/v2/account", toRequestInit(options));
-}
-
 export function getClock(options) {
-	return alpacaRequest("/v2/clock", toRequestInit(options));
+	return backendRequest("/api/alpaca/clock", toRequestInit(options));
 }
 
 export function getPositions(options) {
-	return alpacaRequest("/v2/positions", toRequestInit(options));
+	return backendRequest(
+		"/api/alpaca/positions",
+		toRequestInit(options)
+	);
 }
 
 export function getOrders(params = {}, options) {
@@ -252,20 +237,54 @@ export function getOrders(params = {}, options) {
 	const query = new URLSearchParams(
 		cleanParams({ status: "all", limit: 100, ...queryParams })
 	);
-	return alpacaRequest(
-		`/v2/orders?${query.toString()}`,
+	return backendRequest(
+		`/api/alpaca/orders?${query.toString()}`,
 		toRequestInit(requestOptions)
 	);
 }
 
 export function submitOrder(body, options) {
-	return alpacaRequest("/v2/orders", jsonRequestInit("POST", body, options));
+	return backendRequest(
+		"/api/alpaca/orders",
+		jsonRequestInit("POST", body, options)
+	);
 }
 
 export const postOrder = submitOrder;
 
-export function getActivities(options) {
-	return alpacaRequest("/v2/account/activities", toRequestInit(options));
+export function getActivities(params = {}, options) {
+	const [queryParams, requestOptions] = splitParamsOptions(
+		params,
+		options
+	);
+	const {
+		activity_types: activityTypesSnake,
+		activityTypes,
+		date,
+		after,
+		until,
+		direction,
+		page_size: pageSizeSnake,
+		pageSize,
+		page_token: pageTokenSnake,
+		pageToken,
+	} = queryParams;
+	const query = new URLSearchParams(
+		cleanParams({
+			activity_types: activityTypesSnake ?? activityTypes,
+			date,
+			after,
+			until,
+			direction,
+			page_size: pageSizeSnake ?? pageSize,
+			page_token: pageTokenSnake ?? pageToken,
+		})
+	);
+	const queryString = query.toString();
+	return backendRequest(
+		`/api/alpaca/account/activities${queryString ? `?${queryString}` : ""}`,
+		toRequestInit(requestOptions)
+	);
 }
 
 export function getPortfolioHistory(params = {}, options) {
@@ -273,30 +292,34 @@ export function getPortfolioHistory(params = {}, options) {
 		params,
 		options
 	);
+	const {
+		period,
+		timeframe,
+		date_start: dateStart,
+		date_end: dateEnd,
+		extended_hours: extendedHours,
+	} = queryParams;
 	const query = new URLSearchParams(
 		cleanParams({
-			intraday_reporting: "market_hours",
-			pnl_reset: "per_day",
-			...queryParams,
+			period,
+			timeframe,
+			date_start: dateStart,
+			date_end: dateEnd,
+			extended_hours: extendedHours,
 		})
 	);
-	return alpacaRequest(
-		`/v2/account/portfolio/history?${query.toString()}`,
+	const queryString = query.toString();
+	return backendRequest(
+		`/api/alpaca/account/portfolio/history${queryString ? `?${queryString}` : ""}`,
 		toRequestInit(requestOptions)
 	);
 }
 
 export function getLatestBar(symbol, options) {
 	const normalized = String(symbol ?? "").trim().toUpperCase();
-	const { headers: callerHeaders, ...rest } = toRequestInit(options);
-	return request(
-		`${baseUrls.alpacaData}/v2/stocks/${encodeURIComponent(
-			normalized
-		)}/bars/latest?feed=iex`,
-		{
-			...rest,
-			headers: mergeHeaders(alpacaHeaders(), callerHeaders),
-		}
+	return backendRequest(
+		`/api/alpaca/bars/${encodeURIComponent(normalized)}`,
+		toRequestInit(options)
 	);
 }
 

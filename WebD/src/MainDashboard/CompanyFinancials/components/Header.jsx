@@ -17,6 +17,7 @@ const quantityErrorFor = (raw) => {
 
 const Header = ({ name }) => {
 	const { stockSymbol } = useContext(StockContext);
+	const normalizedSymbol = String(stockSymbol ?? "").trim().toUpperCase();
 	const [side, setSide] = useState("buy");
 	const [quantity, setQuantity] = useState("");
 	const [error, setError] = useState(null);
@@ -44,11 +45,11 @@ const Header = ({ name }) => {
 				side: nextSide,
 				type: "market",
 				time_in_force: "day",
-				symbol: stockSymbol,
-				qty: String(Number(String(quantity).trim())),
+				symbol: normalizedSymbol,
+				qty: Number(String(quantity).trim()),
 			});
 			toast.success(
-				`${nextSide === "buy" ? "Buy" : "Sell"} order for ${stockSymbol} placed.`
+				`${nextSide === "buy" ? "Buy" : "Sell"} order for ${normalizedSymbol} placed.`
 			);
 			setQuantity("");
 			setError(null);
@@ -96,7 +97,7 @@ const Header = ({ name }) => {
 					))}
 				</div>
 				<Field
-					label={`Quantity (${stockSymbol})`}
+					label={`Quantity (${normalizedSymbol})`}
 					htmlFor="order-quantity"
 					error={error || undefined}
 				>
@@ -119,7 +120,7 @@ const Header = ({ name }) => {
 					loading={pending}
 					className="w-full"
 				>
-					{side === "buy" ? "Buy" : "Sell"} {stockSymbol}
+					{side === "buy" ? "Buy" : "Sell"} {normalizedSymbol}
 				</Button>
 			</form>
 		</section>

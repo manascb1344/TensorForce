@@ -125,6 +125,64 @@ describe("api auth pipeline", () => {
 			"/api/models/buyers/add/42",
 			"POST",
 		],
+		[
+			"getAccount",
+			(options) => api.getAccount(options),
+			"/api/alpaca/account",
+			undefined,
+		],
+		[
+			"getClock",
+			(options) => api.getClock(options),
+			"/api/alpaca/clock",
+			undefined,
+		],
+		[
+			"getPositions",
+			(options) => api.getPositions(options),
+			"/api/alpaca/positions",
+			undefined,
+		],
+		[
+			"getOrders",
+			(options) => api.getOrders({}, options),
+			"/api/alpaca/orders?status=all&limit=100",
+			undefined,
+		],
+		[
+			"submitOrder",
+			(options) =>
+				api.submitOrder(
+					{
+						symbol: "MSFT",
+						side: "buy",
+						type: "market",
+						time_in_force: "day",
+						qty: 1,
+					},
+					options
+				),
+			"/api/alpaca/orders",
+			"POST",
+		],
+		[
+			"getActivities",
+			(options) => api.getActivities({}, options),
+			"/api/alpaca/account/activities",
+			undefined,
+		],
+		[
+			"getPortfolioHistory",
+			(options) => api.getPortfolioHistory({}, options),
+			"/api/alpaca/account/portfolio/history",
+			undefined,
+		],
+		[
+			"getLatestBar",
+			(options) => api.getLatestBar("msft", options),
+			"/api/alpaca/bars/MSFT",
+			undefined,
+		],
 	])(
 		"%s sends Authorization Bearer and preserves caller headers and signal",
 		async (name, call, expectedPath, expectedMethod) => {
@@ -182,22 +240,6 @@ describe("api auth pipeline", () => {
 	});
 
 	it.each([
-		["getAccount", () => api.getAccount(), "/v2/account"],
-		["getClock", () => api.getClock(), "/v2/clock"],
-		["getPositions", () => api.getPositions(), "/v2/positions"],
-		["getOrders", () => api.getOrders(), "/v2/orders?status=all&limit=100"],
-		["submitOrder", () => api.submitOrder({ symbol: "MSFT" }), "/v2/orders"],
-		["getActivities", () => api.getActivities(), "/v2/account/activities"],
-		[
-			"getPortfolioHistory",
-			() => api.getPortfolioHistory(),
-			"/v2/account/portfolio/history?",
-		],
-		[
-			"getLatestBar",
-			() => api.getLatestBar("msft"),
-			"/v2/stocks/MSFT/bars/latest?feed=iex",
-		],
 		["finnhubSearch", () => api.finnhubSearch("apple"), "/search?"],
 		["finnhubProfile", () => api.finnhubProfile("AAPL"), "/stock/profile2?"],
 		["finnhubQuote", () => api.finnhubQuote("AAPL"), "/quote?"],
@@ -417,7 +459,9 @@ describe("api auth pipeline", () => {
 			);
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.getAccount()).rejects.toMatchObject({ status: 401 });
+		await expect(api.finnhubQuote("AAPL")).rejects.toMatchObject({
+			status: 401,
+		});
 		expect(refreshCalls(auth)).toBe(0);
 		expect(auth.loginWithRedirect).not.toHaveBeenCalled();
 	});
