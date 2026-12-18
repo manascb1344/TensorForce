@@ -133,7 +133,7 @@ describe("market proxy client", () => {
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			const [url, init] = fetchMock.mock.calls[0];
 			expect(url.startsWith(`${backendUrl}/api/market/`)).toBe(true);
-			const parsed = new URL(url);
+			const parsed = new URL(url, "http://localhost");
 			expect(parsed.pathname).toBe(expectedPath);
 			expect(parsed.searchParams.get(paramName)).toBe(paramValue);
 			expect(parsed.searchParams.has("token")).toBe(false);
@@ -248,7 +248,7 @@ describe("market proxy client", () => {
 		await expect(fetchQuote("AAPL")).resolves.toEqual({ c: 195.64 });
 
 		const paths = fetchMock.mock.calls.map(
-			([url]) => new URL(url).pathname
+			([url]) => new URL(url, "http://localhost").pathname
 		);
 		expect(paths).toEqual([
 			"/api/market/finnhub/search",

@@ -281,7 +281,7 @@ describe("api auth pipeline", () => {
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			const [url, init] = fetchMock.mock.calls[0];
 			expect(url).toBe(`${backendUrl}${expectedPath}`);
-			const parsed = new URL(url);
+			const parsed = new URL(url, "http://localhost");
 			expect(parsed.searchParams.has("token")).toBe(false);
 			expect(parsed.searchParams.has("apikey")).toBe(false);
 			expect(headerValue(init, "Authorization")).toBe("Bearer token-1");
