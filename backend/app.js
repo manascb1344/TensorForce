@@ -18,6 +18,7 @@ import {
 	isEncrypted,
 } from "./crypto.js";
 import { createAlpacaRouter } from "./alpaca.js";
+import { createMarketRouter } from "./market.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
 import { createCache } from "./src/utils/cache.js";
@@ -1390,6 +1391,13 @@ export function createApp({
 		logger: log,
 	});
 	app.use("/api/alpaca", requireAuth, alpacaRouter);
+
+	const marketRouter = createMarketRouter({
+		config: cfg,
+		fetchImpl,
+		logger: log,
+	});
+	app.use("/api/market", requireAuth, marketRouter);
 
 	app.get("/fetchAlpacaData", requireAuth, async (req, res) => {
 		const identity = getIdentity(req);
