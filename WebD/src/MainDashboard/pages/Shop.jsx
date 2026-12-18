@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
 import { toast } from "react-toastify";
 import * as api from "../../lib/api";
 import { currency } from "../../lib/format";
@@ -12,61 +11,60 @@ import {
   StateMessage,
 } from "../../components/ui";
 
+const STATUS_MESSAGES = {
+  400: "Could not add this model. Check your Alpaca credentials on the Profile page.",
+  401: "Your session has expired. Sign in again to get a model.",
+  403: "You are not allowed to get this model.",
+  404: "This model was not found.",
+  503: "Service is temporarily unavailable. Try again later.",
+};
+
+const describePurchaseError = (error) => {
+  const status = error?.status;
+  const message =
+    typeof error?.message === "string" ? error.message.trim() : "";
+  if (status === 409) {
+    if (/buyer already exists/i.test(message)) {
+      return "You already own this model.";
+    }
+    if (/alpaca keys are required/i.test(message)) {
+      return "Set your Alpaca API credentials on the Profile page before getting a model.";
+    }
+    return message || "Could not complete the purchase. Try again.";
+  }
+  if (status && STATUS_MESSAGES[status]) {
+    return STATUS_MESSAGES[status];
+  }
+  return message || "Could not complete the purchase. Try again.";
+};
+
 const Shop = () => {
-  const { user } = useAuth0();
-  const email = user?.email;
   const [pendingId, setPendingId] = useState(null);
 
-  const fetcher = useCallback(
-    (signal) =>
-      Promise.all([
-        api.fetchModels(signal),
-        email ? api.getKeys(email, signal) : Promise.resolve(null),
-      ]).then(([models, keys]) => ({ models, keys })),
-    [email]
-  );
-  const { data, loading, error, retry } = useApi(fetcher, [email]);
+  const fetcher = useCallback((signal) => api.fetchModels(signal), []);
+  const { data, loading, error, retry } = useApi(fetcher, []);
 
-  const models = Array.isArray(data?.models?.modeldetails)
-    ? data.models.modeldetails
-    : Array.isArray(data?.models)
-      ? data.models
+  const models = Array.isArray(data?.modeldetails)
+    ? data.modeldetails
+    : Array.isArray(data)
+      ? data
       : [];
 
-  const apiKey = data?.keys?.apiKey ?? null;
-  const apiSecretKey = data?.keys?.apiSecretKey ?? null;
-  const hasCredentials = Boolean(apiKey && apiSecretKey);
-
   const handleGetModel = async (model) => {
-    if (!email) {
-      toast.error("Sign in to get a model.");
-      return;
-    }
-    if (!hasCredentials) {
-      toast.error(
-        "Set your Alpaca API credentials on the Profile page before getting a model."
-      );
-      return;
-    }
     setPendingId(model.model_id);
     try {
       const buyers = await api.getBuyers(model.model_id);
-      const buyerList = Array.isArray(buyers) ? buyers : [];
-      const alreadyOwned = buyerList.some(
-        (buyer) => buyer && buyer.apiKey === apiKey
-      );
+      const alreadyOwned = Array.isArray(buyers) && buyers.length > 0;
       if (alreadyOwned) {
         toast.error("You already own this model.");
         return;
       }
-      await api.addBuyer(model.model_id, { apiKey, apiSecretKey });
+      await api.addBuyer(model.model_id);
       toast.success(
         `"${model.model_name ?? "Model"}" added to your account.`
       );
     } catch (err) {
-      toast.error(
-        err?.message || "Could not complete the purchase. Try again."
-      );
+      toast.error(describePurchaseError(err));
     } finally {
       setPendingId(null);
     }

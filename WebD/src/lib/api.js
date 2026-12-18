@@ -343,7 +343,7 @@ export function getBuyers(modelId, options) {
 	);
 }
 
-export function addBuyer(modelId, payload, options) {
+export function addBuyer(modelId, payload = {}, options) {
 	return backendRequest(
 		`/api/models/buyers/add/${encodeURIComponent(String(modelId ?? ""))}`,
 		jsonRequestInit("POST", payload, options)
