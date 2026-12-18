@@ -9,7 +9,12 @@ import { SpeedInsights } from "@vercel/speed-insights/react";
 import AppRoutes from "./AppRoutes";
 import ContextProvider from "./MainDashboard/contexts/ContextProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { auth0ClientId, auth0Domain } from "./config";
+import AuthTokenBridge from "./components/AuthTokenBridge";
+import {
+	auth0ClientId,
+	auth0Domain,
+	buildAuth0AuthorizationParams,
+} from "./config";
 import "./index.css";
 
 const AppWrapper = () => (
@@ -17,9 +22,9 @@ const AppWrapper = () => (
 		<Auth0Provider
 			domain={auth0Domain}
 			clientId={auth0ClientId}
-			authorizationParams={{
-				redirect_uri: window.location.origin,
-			}}
+			authorizationParams={buildAuth0AuthorizationParams(
+				window.location.origin
+			)}
 			onRedirectCallback={(appState) => {
 				window.history.replaceState(
 					{},
@@ -28,6 +33,7 @@ const AppWrapper = () => (
 				);
 			}}
 		>
+			<AuthTokenBridge />
 			<BrowserRouter>
 				<ContextProvider>
 					<AppRoutes />

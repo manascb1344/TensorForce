@@ -9,8 +9,14 @@ import {
 	fmpKey,
 	sentimentUrl,
 } from "../config.js";
+import {
+	getAuthToken,
+	notifyUnauthorized,
+	refreshAuthToken,
+} from "./authToken.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
+const DEFAULT_HEADERS = { Accept: "application/json" };
 
 function isSignalLike(value) {
 	return (
@@ -46,6 +52,40 @@ function cleanParams(params = {}) {
 	return cleaned;
 }
 
+function normalizeHeaders(headers) {
+	if (!headers) return {};
+	if (typeof Headers !== "undefined" && headers instanceof Headers) {
+		const normalized = {};
+		headers.forEach((value, key) => {
+			normalized[key] = value;
+		});
+		return normalized;
+	}
+	if (Array.isArray(headers)) {
+		return Object.fromEntries(headers);
+	}
+	if (typeof headers === "object") return { ...headers };
+	return {};
+}
+
+function mergeHeaders(...sources) {
+	const merged = {};
+	sources.forEach((source) => {
+		const headers = normalizeHeaders(source);
+		Object.entries(headers).forEach(([key, value]) => {
+			if (value === undefined) return;
+			const existingKey = Object.keys(merged).find(
+				(existing) => existing.toLowerCase() === key.toLowerCase()
+			);
+			if (existingKey && existingKey !== key) {
+				delete merged[existingKey];
+			}
+			merged[key] = value;
+		});
+	});
+	return merged;
+}
+
 function extractErrorMessage(data, status) {
 	if (data && typeof data === "object") {
 		const candidate = data.message || data.error || data.msg || data.detail;
@@ -58,11 +98,27 @@ function extractErrorMessage(data, status) {
 	return `Request failed with status ${status}`;
 }
 
+function createResponseError(data, status) {
+	const error = new Error(extractErrorMessage(data, status));
+	error.status = status;
+	error.data = data;
+	return error;
+}
+
+function isAuthChallenge(data) {
+	return (
+		data !== null &&
+		typeof data === "object" &&
+		data.error === "Unauthorized"
+	);
+}
+
 async function parseResponseBody(response) {
 	let text = "";
 	try {
 		text = await response.text();
-	} catch {
+	} catch (error) {
+		if (error?.name === "AbortError") throw error;
 		return null;
 	}
 	if (!text) return null;
@@ -73,34 +129,106 @@ async function parseResponseBody(response) {
 	}
 }
 
-export async function request(url, options = {}) {
-	const response = await fetch(url, options);
-	const data = await parseResponseBody(response);
-	if (!response.ok) {
-		const error = new Error(
-			extractErrorMessage(data, response.status)
-		);
-		error.status = response.status;
-		error.data = data;
-		throw error;
+export async function request(url, options = {}, requestOptions = {}) {
+	const { auth = false, handle401 = false } = requestOptions || {};
+	const { headers: callerHeaders, ...rest } = toRequestInit(options);
+
+	let token = null;
+	if (auth) {
+		token = await getAuthToken();
 	}
-	return data;
+
+	const buildInit = (activeToken) => ({
+		...rest,
+		headers: mergeHeaders(
+			DEFAULT_HEADERS,
+			callerHeaders,
+			activeToken ? { Authorization: `Bearer ${activeToken}` } : {}
+		),
+	});
+
+	const response = await fetch(url, buildInit(token));
+	const data = await parseResponseBody(response);
+	if (response.ok) {
+		return data;
+	}
+
+	if (
+		!(
+			auth &&
+			handle401 &&
+			token &&
+			response.status === 401 &&
+			isAuthChallenge(data)
+		)
+	) {
+		throw createResponseError(data, response.status);
+	}
+
+	let refreshedToken = null;
+	try {
+		refreshedToken = await refreshAuthToken();
+	} catch {
+		refreshedToken = null;
+	}
+
+	if (!refreshedToken) {
+		notifyUnauthorized();
+		throw createResponseError(data, response.status);
+	}
+
+	const retryResponse = await fetch(url, buildInit(refreshedToken));
+	const retryData = await parseResponseBody(retryResponse);
+	if (retryResponse.ok) {
+		return retryData;
+	}
+	if (retryResponse.status === 401) {
+		notifyUnauthorized();
+	}
+	throw createResponseError(retryData, retryResponse.status);
+}
+
+export function backendRequest(path, init = {}, opts = {}) {
+	return request(`${backendUrl}${path}`, init, {
+		auth: true,
+		handle401: true,
+		...opts,
+	});
+}
+
+function jsonRequestInit(method, payload, options) {
+	const {
+		headers: callerHeaders,
+		body: callerBody,
+		...rest
+	} = toRequestInit(options);
+	return {
+		method,
+		...rest,
+		headers: mergeHeaders(JSON_HEADERS, callerHeaders),
+		body:
+			callerBody !== undefined
+				? callerBody
+				: JSON.stringify(payload ?? {}),
+	};
 }
 
 function alpacaHeaders(extra = {}) {
-	return {
-		accept: "application/json",
-		"APCA-API-KEY-ID": alpacaKey,
-		"APCA-API-SECRET-KEY": alpacaSecret,
-		...extra,
-	};
+	return mergeHeaders(
+		{
+			accept: "application/json",
+			"APCA-API-KEY-ID": alpacaKey,
+			"APCA-API-SECRET-KEY": alpacaSecret,
+		},
+		extra
+	);
 }
 
 export function alpacaRequest(path, init = {}) {
 	const { headers = {}, ...rest } = init || {};
 	return request(`${baseUrls.alpacaTrading}${path}`, {
 		...rest,
-		headers: { ...alpacaHeaders(), ...headers },
+		headers: mergeHeaders(alpacaHeaders(), headers),
 	});
 }
 
@@ -131,12 +259,7 @@ export function getOrders(params = {}, options) {
 }
 
 export function submitOrder(body, options) {
-	return alpacaRequest("/v2/orders", {
-		method: "POST",
-		body: JSON.stringify(body ?? {}),
-		...toRequestInit(options),
-		headers: JSON_HEADERS,
-	});
+	return alpacaRequest("/v2/orders", jsonRequestInit("POST", body, options));
 }
 
 export const postOrder = submitOrder;
@@ -165,82 +288,65 @@ export function getPortfolioHistory(params = {}, options) {
 
 export function getLatestBar(symbol, options) {
 	const normalized = String(symbol ?? "").trim().toUpperCase();
+	const { headers: callerHeaders, ...rest } = toRequestInit(options);
 	return request(
 		`${baseUrls.alpacaData}/v2/stocks/${encodeURIComponent(
 			normalized
 		)}/bars/latest?feed=iex`,
 		{
-			...toRequestInit(options),
-			headers: alpacaHeaders(),
+			...rest,
+			headers: mergeHeaders(alpacaHeaders(), callerHeaders),
 		}
 	);
 }
 
 export function authenticate(userData, options) {
-	return request(`${backendUrl}/api/authenticate`, {
-		method: "POST",
-		headers: JSON_HEADERS,
-		body: JSON.stringify(userData ?? {}),
-		...toRequestInit(options),
-	});
-}
-
-export function getNews(options) {
-	return request(`${backendUrl}/news`, toRequestInit(options));
-}
-
-export function fetchModels(options) {
-	return request(
-		`${backendUrl}/api/fetchModelDetails`,
-		toRequestInit(options)
+	return backendRequest(
+		"/api/authenticate",
+		jsonRequestInit("POST", userData, options)
 	);
 }
 
+export function getNews(options) {
+	return backendRequest("/news", toRequestInit(options));
+}
+
+export function fetchModels(options) {
+	return backendRequest("/api/fetchModelDetails", toRequestInit(options));
+}
+
 export function addModel(payload, options) {
-	return request(`${backendUrl}/api/models/add`, {
-		method: "POST",
-		headers: JSON_HEADERS,
-		body: JSON.stringify(payload ?? {}),
-		...toRequestInit(options),
-	});
+	return backendRequest(
+		"/api/models/add",
+		jsonRequestInit("POST", payload, options)
+	);
 }
 
 export function getKeys(email, options) {
-	return request(
-		`${backendUrl}/api/keys/${encodeURIComponent(String(email ?? ""))}`,
+	return backendRequest(
+		`/api/keys/${encodeURIComponent(String(email ?? ""))}`,
 		toRequestInit(options)
 	);
 }
 
 export function updateKeys(payload, options) {
-	return request(`${backendUrl}/api/updateKeys`, {
-		method: "PUT",
-		headers: JSON_HEADERS,
-		body: JSON.stringify(payload ?? {}),
-		...toRequestInit(options),
-	});
+	return backendRequest(
+		"/api/updateKeys",
+		jsonRequestInit("PUT", payload, options)
+	);
 }
 
 export function getBuyers(modelId, options) {
-	return request(
-		`${backendUrl}/api/models/buyers/${encodeURIComponent(
-			String(modelId ?? "")
-		)}`,
+	return backendRequest(
+		`/api/models/buyers/${encodeURIComponent(String(modelId ?? ""))}`,
 		toRequestInit(options)
 	);
 }
 
 export function addBuyer(modelId, payload, options) {
-	return request(
-		`${backendUrl}/api/models/buyers/add/${encodeURIComponent(
-			String(modelId ?? "")
-		)}`,
-		{
-			method: "POST",
-			headers: JSON_HEADERS,
-			body: JSON.stringify(payload ?? {}),
-			...toRequestInit(options),
-		}
+	return backendRequest(
+		`/api/models/buyers/add/${encodeURIComponent(String(modelId ?? ""))}`,
+		jsonRequestInit("POST", payload, options)
 	);
 }
 
@@ -299,11 +405,18 @@ export async function getSentiment(symbol = "SPY", options) {
 		activeSymbol = "SPY";
 		activeOptions = symbol;
 	}
+	const { headers: callerHeaders, ...rest } = toRequestInit(activeOptions);
 	const response = await fetch(sentimentUrl, {
 		method: "POST",
-		headers: { ...JSON_HEADERS, accept: "text/plain, application/json" },
-		body: JSON.stringify({ symbol: activeSymbol }),
-		...toRequestInit(activeOptions),
+		...rest,
+		headers: mergeHeaders(
+			{ ...JSON_HEADERS, accept: "text/plain, application/json" },
+			callerHeaders
+		),
+		body:
+			rest.body !== undefined
+				? rest.body
+				: JSON.stringify({ symbol: activeSymbol }),
 	});
 	const text = (await response.text()).trim();
 	if (!response.ok) {

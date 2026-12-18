@@ -96,6 +96,8 @@ jobs:
               VITE_SENTIMENT_API_URL=http://localhost:5050/get_sentiment
               VITE_AUTH0_DOMAIN=
               VITE_AUTH0_CLIENT_ID=
+              VITE_AUTH0_AUDIENCE=
+              VITE_AUTH0_SCOPE=
               VITE_ALPACA_API_KEY=
               VITE_ALPACA_API_SECRET=
               VITE_FINNHUB_API_KEY=
