@@ -9,9 +9,16 @@ services:
     ports:
       - "5000:5000"
     environment:
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: "5000"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-}
+      AUTH0_ISSUER: ${AUTH0_ISSUER:-}
+      AUTH0_JWKS_URI: ${AUTH0_JWKS_URI:-}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      API_KEY_ENCRYPTION_KEY: ${API_KEY_ENCRYPTION_KEY:-}
+      API_KEY_ENCRYPTION_KEY_ID: ${API_KEY_ENCRYPTION_KEY_ID:-v1}
       MONGODB_URI: ${MONGODB_URI:-}
       MONGODB_MODELS_URI: ${MONGODB_MODELS_URI:-}
       ALPACA_API_KEY: ${ALPACA_API_KEY:-}

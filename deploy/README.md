@@ -60,7 +60,9 @@ is a separate follow-up.
 ## Local Docker Compose Stack
 
 `docker-compose.yml` defines `backend`, `webd`, and `ml-news` with `${VAR:-default}` interpolation,
-so it parses and starts without a `.env` file:
+so it parses and starts without a `.env` file. The compose stack defaults `NODE_ENV` to
+`development` for a local smoke test; for a production-like local run set `NODE_ENV=production`
+plus the required Auth0/encryption/CORS variables documented in `docs/AUTH.md`:
 
 ```bash
 docker compose config -q
@@ -80,10 +82,14 @@ Services and ports:
 - `webd`: host `8080` -> container `80`, depends on the backend being healthy.
 - `ml-news`: host `5050` -> container `5050`, `SENTIMENT_HOST=0.0.0.0`, healthcheck on `GET /health`.
 
-Optional environment variables: `MONGODB_URI`, `MONGODB_MODELS_URI`, `ALPACA_API_KEY`,
-`ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `CORS_ORIGINS`,
-`SENTIMENT_CORS_ORIGIN`, `SENTIMENT_SYMBOL`, and the `VITE_*` build arguments. Leave them empty
-for a UI-only smoke test; without MongoDB credentials the backend still serves `/health`.
+Optional environment variables: `NODE_ENV`, `MONGODB_URI`, `MONGODB_MODELS_URI`,
+`ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `CORS_ORIGINS`,
+`AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `AUTH0_JWKS_URI`, `AUTH_REQUIRED`,
+`API_KEY_ENCRYPTION_KEY`, `API_KEY_ENCRYPTION_KEY_ID`, `SENTIMENT_CORS_ORIGIN`, `SENTIMENT_SYMBOL`,
+and the `VITE_*` build arguments. Leave them empty for a UI-only smoke test in development mode;
+without MongoDB credentials the backend still serves `/health`. With `NODE_ENV=production`, the
+backend intentionally fails closed unless `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, a valid 32-byte
+`API_KEY_ENCRYPTION_KEY`, and a non-empty `CORS_ORIGINS` are provided (see `docs/AUTH.md`).
 
 After `docker compose up -d --no-build` (requires locally built images tagged `tensorforce-*:local`,
 or use `docker compose up -d --build`), the same curl checks should return HTTP 200.
@@ -167,8 +173,12 @@ kubectl -n tensorforce create secret generic ml-news-secrets \
   --from-literal=ALPACA_API_SECRET='...'
 ```
 
-The auth-related keys in `backend-secrets` are reserved for the backend auth rollout; the current
-backend ignores unknown environment variables.
+The auth-related keys in `backend-secrets` are consumed by the backend after issue #46. Production
+startup fails closed unless `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `API_KEY_ENCRYPTION_KEY` (32-byte
+base64), and a non-empty `CORS_ORIGINS` are present. Do not set `DEPLOY_ENABLED=true` or deploy the
+production overlay until the Auth0 tenant setup, frontend token/ownership/proxy plumbing
+(#93/#94/#95), the encrypted-key migration (`docs/AUTH.md`), and the SentimentBot update (#98) are
+complete.
 
 ## Kubernetes Manifest Layout
 
