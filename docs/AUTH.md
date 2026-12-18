@@ -33,6 +33,10 @@ Backend server-side variables (never prefix these with `VITE_`; `VITE_*` values 
 
 JWT validation uses `express-oauth2-jwt-bearer@^1.11.0`, which verifies RS256 signatures, the exact issuer (trailing slash matters), the audience and expiration. Tokens with `alg: none`, HS256, wrong audience, wrong issuer or expired timestamps are rejected with `401 {"error":"Unauthorized"}` and a `WWW-Authenticate` header when present.
 
+### WebD client configuration
+
+The SPA reads `VITE_AUTH0_AUDIENCE` (must match the server `AUTH0_AUDIENCE`) and optional `VITE_AUTH0_SCOPE` (default `openid profile email`; add custom API scopes only when the Auth0 API defines them). `Auth0Provider` receives both through `authorizationParams`, and the client calls `getAccessTokenSilently()` without a per-call audience override, refreshing once with `cacheMode: "off"` on a backend `401 {"error":"Unauthorized"}` challenge before falling back to `loginWithRedirect`. Backend requests carry `Authorization: Bearer <access_token>`; third-party origins (Alpaca, Finnhub, FMP, sentiment, EmailJS) never receive the token. The Auth0 post-login Action adding verified `email` / `email_verified` claims remains a tenant prerequisite for new-user provisioning. When `VITE_AUTH0_AUDIENCE` is empty, the client does not request or attach a token (dev legacy compatibility only).
+
 ## Authentication modes
 
 - **Production (`NODE_ENV=production`)**: every protected route requires a valid bearer token. Anonymous requests receive `401`.

@@ -70,6 +70,8 @@ jobs:
             VITE_SENTIMENT_API_URL=${{ vars.VITE_SENTIMENT_API_URL }}
             VITE_AUTH0_DOMAIN=${{ vars.VITE_AUTH0_DOMAIN }}
             VITE_AUTH0_CLIENT_ID=${{ vars.VITE_AUTH0_CLIENT_ID }}
+            VITE_AUTH0_AUDIENCE=${{ vars.VITE_AUTH0_AUDIENCE }}
+            VITE_AUTH0_SCOPE=${{ vars.VITE_AUTH0_SCOPE }}
             VITE_ALPACA_API_KEY=${{ secrets.VITE_ALPACA_API_KEY }}
             VITE_ALPACA_API_SECRET=${{ secrets.VITE_ALPACA_API_SECRET }}
             VITE_FINNHUB_API_KEY=${{ secrets.VITE_FINNHUB_API_KEY }}

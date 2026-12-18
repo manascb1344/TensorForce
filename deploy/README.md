@@ -126,8 +126,11 @@ Optional WebD build configuration (the workflow passes them to the WebD image bu
 become empty strings):
 
 - Variables: `VITE_API_BASE_URL`, `VITE_SENTIMENT_API_URL`, `VITE_AUTH0_DOMAIN`,
-  `VITE_AUTH0_CLIENT_ID`, `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`,
-  `VITE_EMAILJS_PUBLIC_KEY`.
+  `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_AUTH0_SCOPE`,
+  `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`,
+  `VITE_EMAILJS_PUBLIC_KEY`. `VITE_AUTH0_AUDIENCE` must match the backend
+  `AUTH0_AUDIENCE`; `VITE_AUTH0_SCOPE` defaults to `openid profile email` in the
+  WebD build when omitted.
 - Secrets: `VITE_ALPACA_API_KEY`, `VITE_ALPACA_API_SECRET`, `VITE_FINNHUB_API_KEY`,
   `VITE_FMP_API_KEY`.
 
