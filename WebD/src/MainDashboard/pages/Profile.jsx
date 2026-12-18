@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { toast } from "react-toastify";
 import * as api from "../../lib/api";
@@ -11,34 +11,71 @@ import {
   StateMessage,
 } from "../../components/ui";
 
+const MAX_KEY_LENGTH = 512;
+const KEY_MASK = "••••••••";
+
+const deriveKeyStatus = (payload) => ({
+  hasApiKey:
+    typeof payload?.apiKey === "string" &&
+    payload.apiKey.trim().length > 0,
+  hasApiSecretKey:
+    typeof payload?.apiSecretKey === "string" &&
+    payload.apiSecretKey.trim().length > 0,
+});
+
+const describeSaveError = (error) => {
+  const status = error?.status;
+  if (status === 400) {
+    return "Enter a valid Alpaca API key and secret and try again.";
+  }
+  if (status === 401) {
+    return "Your session has expired. Sign in again to update credentials.";
+  }
+  if (status === 403) {
+    return "You are not allowed to update these credentials.";
+  }
+  if (status === 404) {
+    return "Your profile could not be found. Sign in again and try again.";
+  }
+  if (status === 503) {
+    return "Credential storage is temporarily unavailable. Try again later.";
+  }
+  return error?.message || "Could not save credentials. Try again.";
+};
+
 const Profile = () => {
   const { user } = useAuth0();
   const email = user?.email;
 
   const fetcher = (signal) =>
-    email ? api.getKeys(email, signal) : Promise.resolve(null);
-  const { data, loading, error, retry } = useApi(fetcher, [email]);
+    email
+      ? api.getKeys(email, signal).then(deriveKeyStatus)
+      : Promise.resolve({ hasApiKey: false, hasApiSecretKey: false });
+  const { data, loading, error, retry } = useApi(fetcher, [email], {
+    enabled: Boolean(email),
+  });
 
   const [showForm, setShowForm] = useState(false);
-  const [showSecret, setShowSecret] = useState(false);
   const [draftKey, setDraftKey] = useState("");
   const [draftSecret, setDraftSecret] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
-  const storedKey = data?.apiKey ?? null;
-  const storedSecret = data?.apiSecretKey ?? null;
-
-  useEffect(() => {
-    setDraftKey(storedKey ?? "");
-    setDraftSecret(storedSecret ?? "");
-  }, [storedKey, storedSecret]);
+  const hasApiKey = Boolean(data?.hasApiKey);
+  const hasApiSecretKey = Boolean(data?.hasApiSecretKey);
 
   const openForm = () => {
-    setDraftKey(storedKey ?? "");
-    setDraftSecret(storedSecret ?? "");
+    setDraftKey("");
+    setDraftSecret("");
     setSaveError(null);
     setShowForm(true);
+  };
+
+  const closeForm = () => {
+    setDraftKey("");
+    setDraftSecret("");
+    setSaveError(null);
+    setShowForm(false);
   };
 
   const handleSave = async (event) => {
@@ -47,21 +84,29 @@ const Profile = () => {
       setSaveError("Sign in before updating credentials.");
       return;
     }
+    const apiKey = draftKey.trim();
+    const apiSecretKey = draftSecret.trim();
+    if (!apiKey || !apiSecretKey) {
+      setSaveError("Enter both an Alpaca API key and API secret.");
+      return;
+    }
+    if (apiKey.length > MAX_KEY_LENGTH || apiSecretKey.length > MAX_KEY_LENGTH) {
+      setSaveError(
+        `API key and secret must be ${MAX_KEY_LENGTH} characters or fewer.`
+      );
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
-      await api.updateKeys({
-        email,
-        apiKey: draftKey.trim() || null,
-        apiSecretKey: draftSecret.trim() || null,
-      });
+      await api.updateKeys({ apiKey, apiSecretKey });
       toast.success("Credentials updated.");
       setShowForm(false);
+      setDraftKey("");
+      setDraftSecret("");
       retry();
     } catch (err) {
-      setSaveError(
-        err?.message || "Could not save credentials. Try again."
-      );
+      setSaveError(describeSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -112,52 +157,70 @@ const Profile = () => {
           <h2 className="text-base font-semibold text-fg">
             Alpaca credentials
           </h2>
-          <Button variant="secondary" onClick={openForm}>
+          <Button
+            variant="secondary"
+            onClick={openForm}
+            disabled={!email}
+          >
             Update credentials
           </Button>
         </div>
 
-        {loading && <StateMessage state="loading" />}
-
-        {!loading && error && (
+        {!email && (
           <StateMessage
             state="error"
+            title="Sign in required"
+            message="Sign in to view and update your Alpaca credentials."
+          />
+        )}
+
+        {email && loading && <StateMessage state="loading" />}
+
+        {email && !loading && error && (
+          <StateMessage
+            state="error"
+            title="Could not load credentials"
             message={error.message}
             onRetry={retry}
           />
         )}
 
-        {!loading && !error && (
+        {email && !loading && !error && (
           <dl className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-sm text-muted">API key</dt>
-              <dd className="num mt-1 truncate text-sm text-fg">
-                {storedKey || "Not set"}
+              <dd className="num mt-1 flex items-center gap-2 truncate text-sm text-fg">
+                {hasApiKey ? (
+                  <>
+                    <span aria-hidden="true" className="tracking-widest">
+                      {KEY_MASK}
+                    </span>
+                    <span>Configured</span>
+                  </>
+                ) : (
+                  "Not set"
+                )}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="text-sm text-muted">API secret</dt>
-              <dd className="num mt-1 truncate text-sm text-fg">
-                {storedSecret
-                  ? showSecret
-                    ? storedSecret
-                    : "*".repeat(Math.min(storedSecret.length, 16))
-                  : "Not set"}
+              <dd className="num mt-1 flex items-center gap-2 truncate text-sm text-fg">
+                {hasApiSecretKey ? (
+                  <>
+                    <span aria-hidden="true" className="tracking-widest">
+                      {KEY_MASK}
+                    </span>
+                    <span>Configured</span>
+                  </>
+                ) : (
+                  "Not set"
+                )}
               </dd>
-              {storedSecret && (
-                <button
-                  type="button"
-                  onClick={() => setShowSecret((shown) => !shown)}
-                  className="mt-1 text-xs text-secondary underline-offset-2 hover:text-fg hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
-                  {showSecret ? "Hide" : "Show"}
-                </button>
-              )}
             </div>
           </dl>
         )}
 
-        {showForm && (
+        {showForm && email && (
           <form
             onSubmit={handleSave}
             className="flex flex-col gap-3 border-t border-line pt-4"
@@ -168,6 +231,9 @@ const Profile = () => {
               htmlFor="profile-api-key"
               value={draftKey}
               onChange={(event) => setDraftKey(event.target.value)}
+              autoComplete="off"
+              required
+              disabled={saving}
             />
             <Field
               label="API secret"
@@ -175,6 +241,9 @@ const Profile = () => {
               type="password"
               value={draftSecret}
               onChange={(event) => setDraftSecret(event.target.value)}
+              autoComplete="off"
+              required
+              disabled={saving}
             />
             {saveError && (
               <p role="alert" className="text-sm text-negative">
@@ -187,7 +256,7 @@ const Profile = () => {
               </Button>
               <Button
                 variant="ghost"
-                onClick={() => setShowForm(false)}
+                onClick={closeForm}
                 disabled={saving}
               >
                 Cancel
