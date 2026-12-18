@@ -10,9 +10,10 @@ const Orders = () => {
     api.getOrders({}, signal)
   );
 
+  const payloadValid = Array.isArray(data);
   const rows = useMemo(
-    () => (Array.isArray(data) ? data.map(mapOrder) : []),
-    [data]
+    () => (payloadValid ? data.map(mapOrder) : []),
+    [data, payloadValid]
   );
 
   const columns = [
@@ -74,7 +75,16 @@ const Orders = () => {
         />
       )}
 
-      {!loading && !error && (
+      {!loading && !error && !payloadValid && (
+        <StateMessage
+          state="error"
+          title="Could not load orders"
+          message="The orders response was malformed."
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && payloadValid && (
         <DataTable
           columns={columns}
           rows={rows}

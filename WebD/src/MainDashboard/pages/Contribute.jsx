@@ -44,6 +44,34 @@ const validate = (form) => {
   return errors;
 };
 
+const describeSubmitError = (error) => {
+  const status = error?.status;
+  if (status === 400) {
+    return "Check the model name and price, then try again.";
+  }
+  if (status === 401) {
+    return "Your session has expired. Sign in again to submit a model.";
+  }
+  if (status === 403) {
+    return "You are not allowed to submit models.";
+  }
+  if (status === 413) {
+    return "The submission is too large. Shorten the description and try again.";
+  }
+  if (status === 503) {
+    return "Model submissions are temporarily unavailable. Try again later.";
+  }
+  if (error?.kind === "timeout") {
+    return "The submission timed out. Try again.";
+  }
+  if (error?.kind === "network") {
+    return "Network error. Check your connection and try again.";
+  }
+  const message =
+    typeof error?.message === "string" ? error.message.trim() : "";
+  return message || "Could not submit the model. Try again.";
+};
+
 const Contribute = () => {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
@@ -71,15 +99,26 @@ const Contribute = () => {
         performance_metrics: [],
         price: Number(form.price),
       });
+      if (
+        !response ||
+        typeof response !== "object" ||
+        Array.isArray(response)
+      ) {
+        const message =
+          "Unexpected response from the server. Please try again.";
+        setFailureMessage(message);
+        toast.error(message);
+        return;
+      }
       const message =
-        (response && typeof response === "object" && response.message) ||
-        "Model added to the marketplace.";
+        typeof response.message === "string" && response.message.trim()
+          ? response.message.trim()
+          : "Model added to the marketplace.";
       setSuccessMessage(message);
       toast.success(message);
       setForm(initialForm);
     } catch (err) {
-      const message =
-        err?.message || "Could not submit the model. Try again.";
+      const message = describeSubmitError(err);
       setFailureMessage(message);
       toast.error(message);
     } finally {

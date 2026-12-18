@@ -29,6 +29,11 @@ const Dashboard = () => {
 	const price = quote ? quote.c : undefined;
 	const name = profile.name;
 
+	const retryAll = () => {
+		retryDetails();
+		retryQuote();
+	};
+
 	return (
 		<div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 md:p-6">
 			<PageHeader
@@ -52,7 +57,7 @@ const Dashboard = () => {
 							state="error"
 							title="Quote unavailable"
 							message={quoteError.message}
-							onRetry={retryQuote}
+							onRetry={retryAll}
 						/>
 					) : quoteLoading ? (
 						<StateMessage state="loading" title="Loading quote" />
@@ -70,7 +75,7 @@ const Dashboard = () => {
 							state="error"
 							title="Company profile unavailable"
 							message={detailsError.message}
-							onRetry={retryDetails}
+							onRetry={retryAll}
 						/>
 					) : detailsLoading ? (
 						<StateMessage state="loading" title="Loading company details" />

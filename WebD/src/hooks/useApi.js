@@ -1,5 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+const isAbortError = (err) =>
+	err?.name === "AbortError" ||
+	err?.code === "ABORT_ERR" ||
+	err?.kind === "abort";
+
+const toError = (err) => {
+	if (err instanceof Error) return err;
+	if (typeof err === "string") return new Error(err);
+	const message =
+		err && typeof err === "object" && typeof err.message === "string"
+			? err.message
+			: String(err ?? "Request failed.");
+	const error = new Error(message);
+	if (err && typeof err === "object") {
+		Object.assign(error, err);
+	}
+	return error;
+};
+
 export function useApi(fetcher, deps = [], { enabled = true } = {}) {
 	const [data, setData] = useState(null);
 	const [loading, setLoading] = useState(Boolean(enabled));
@@ -29,9 +48,9 @@ export function useApi(fetcher, deps = [], { enabled = true } = {}) {
 			})
 			.catch((err) => {
 				if (!active) return;
-				if (err && err.name === "AbortError") return;
+				if (isAbortError(err)) return;
 				if (controller.signal.aborted) return;
-				setError(err instanceof Error ? err : new Error(String(err)));
+				setError(toError(err));
 			})
 			.finally(() => {
 				if (active) setLoading(false);

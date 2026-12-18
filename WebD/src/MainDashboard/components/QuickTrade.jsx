@@ -38,6 +38,39 @@ const parsePositiveNumber = (value) => {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
+const describeOrderError = (error) => {
+	const status = error?.status;
+	const message =
+		typeof error?.message === "string" ? error.message.trim() : "";
+	if (status === 400) {
+		return "Order failed: check the symbol, quantity, and order type, then try again.";
+	}
+	if (status === 401) {
+		return "Order failed: your session has expired. Sign in again.";
+	}
+	if (status === 403) {
+		return "Order failed: you are not allowed to place this order.";
+	}
+	if (status === 409) {
+		return "Order failed: set your Alpaca API credentials on the Profile page.";
+	}
+	if (status === 429) {
+		return "Order failed: too many requests. Try again shortly.";
+	}
+	if (status === 502 || status === 503) {
+		return "Order failed: the trading service is temporarily unavailable. Try again later.";
+	}
+	if (error?.kind === "timeout") {
+		return "Order failed: the request timed out. Try again.";
+	}
+	if (error?.kind === "network") {
+		return "Order failed: network error. Check your connection and try again.";
+	}
+	return message
+		? `Order failed: ${message}`
+		: "Order failed. Please try again.";
+};
+
 const QuickTrade = () => {
 	const [side, setSide] = useState("buy");
 	const [symbol, setSymbol] = useState("");
@@ -54,23 +87,44 @@ const QuickTrade = () => {
 	const limit = parsePositiveNumber(limitPrice);
 
 	const [bar, setBar] = useState(null);
+	const [barLoading, setBarLoading] = useState(false);
+	const [barError, setBarError] = useState(null);
 
 	useEffect(() => {
 		if (!trimmedSymbol) {
 			setBar(null);
+			setBarLoading(false);
+			setBarError(null);
 			return undefined;
 		}
 		const controller = new AbortController();
 		let active = true;
+		setBarLoading(true);
+		setBarError(null);
 		api
 			.getLatestBar(trimmedSymbol, controller.signal)
 			.then((result) => {
-				if (active) {
-					setBar(result?.bars?.[trimmedSymbol] ?? result?.bar ?? null);
-				}
+				if (!active) return;
+				setBar(result?.bars?.[trimmedSymbol] ?? result?.bar ?? null);
+				setBarError(null);
 			})
-			.catch(() => {
-				if (active) setBar(null);
+			.catch((error) => {
+				if (!active) return;
+				if (
+					error?.name === "AbortError" ||
+					controller.signal.aborted
+				) {
+					return;
+				}
+				setBar(null);
+				setBarError(
+					typeof error?.message === "string" && error.message.trim()
+						? error.message.trim()
+						: "Could not load latest price."
+				);
+			})
+			.finally(() => {
+				if (active) setBarLoading(false);
 			});
 		return () => {
 			active = false;
@@ -116,11 +170,7 @@ const QuickTrade = () => {
 			setQuantity("1");
 			if (orderType === "limit") setLimitPrice("");
 		} catch (error) {
-			toast.error(
-				error?.message
-					? `Order failed: ${error.message}`
-					: "Order failed. Please try again."
-			);
+			toast.error(describeOrderError(error));
 		} finally {
 			setPending(false);
 		}
@@ -254,11 +304,21 @@ const QuickTrade = () => {
 					</p>
 				</div>
 				<p className="text-xs text-muted" aria-live="polite">
-					{trimmedSymbol
-						? hasPrice
-							? `Latest trade price ${currency(barPrice)}`
-							: "No price data yet"
-						: "Enter a symbol to see an estimate"}
+					{barError ? (
+						<span role="alert" className="text-negative">
+							Could not load price: {barError}
+						</span>
+					) : trimmedSymbol ? (
+						hasPrice ? (
+							`Latest trade price ${currency(barPrice)}`
+						) : barLoading ? (
+							"Loading latest price…"
+						) : (
+							"No price data yet"
+						)
+					) : (
+						"Enter a symbol to see an estimate"
+					)}
 				</p>
 
 				<Button

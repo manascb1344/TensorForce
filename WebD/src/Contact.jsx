@@ -19,9 +19,11 @@ const Contact = () => {
       await sendContactEmail(event.target);
       setSent(true);
     } catch (error) {
-      toast.error(
-        "The message could not be sent. Check the fields and try again."
-      );
+      const message =
+        typeof error?.message === "string" && error.message.trim()
+          ? error.message.trim()
+          : "The message could not be sent. Check the fields and try again.";
+      toast.error(message);
     } finally {
       setPending(false);
     }

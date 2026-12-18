@@ -70,11 +70,16 @@ const News = () => {
     api.getNews(signal)
   );
 
+  const payloadValid =
+    data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    Array.isArray(data.news);
+
   const items = useMemo(() => {
-    const payload = data && typeof data === "object" ? data : {};
-    const news = Array.isArray(payload.news) ? payload.news : [];
-    return news.map((item, index) => normalizeNewsItem(item, index));
-  }, [data]);
+    if (!payloadValid) return [];
+    return data.news.map((item, index) => normalizeNewsItem(item, index));
+  }, [data, payloadValid]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
@@ -94,7 +99,16 @@ const News = () => {
         />
       )}
 
-      {!loading && !error && items.length === 0 && (
+      {!loading && !error && !payloadValid && (
+        <StateMessage
+          state="error"
+          title="Could not load news"
+          message="The news response was malformed."
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && payloadValid && items.length === 0 && (
         <StateMessage
           state="empty"
           title="No news yet"
@@ -102,7 +116,7 @@ const News = () => {
         />
       )}
 
-      {!loading && !error && items.length > 0 && (
+      {!loading && !error && payloadValid && items.length > 0 && (
         <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item, index) => (
             <NewsItem key={item.id} item={item} first={index === 0} />

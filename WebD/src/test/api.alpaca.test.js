@@ -10,6 +10,7 @@ vi.mock("@emailjs/browser", () => ({
 }));
 
 import * as api from "../lib/api.js";
+import { ApiError } from "../lib/api.js";
 import { backendUrl } from "../config.js";
 import {
 	resetAuthTokenHandlers,
@@ -346,7 +347,9 @@ describe("Alpaca proxy client", () => {
 				.mockResolvedValue(mockResponse(body, { status }));
 			vi.stubGlobal("fetch", fetchMock);
 
-			await expect(call()).rejects.toMatchObject({
+			const error = await call().catch((err) => err);
+			expect(error).toBeInstanceOf(ApiError);
+			expect(error).toMatchObject({
 				status,
 				message,
 				data: body,

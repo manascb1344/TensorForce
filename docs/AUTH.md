@@ -39,7 +39,11 @@ JWT validation uses `express-oauth2-jwt-bearer@^1.11.0`, which verifies RS256 si
 
 ### WebD client configuration
 
-The SPA reads `VITE_AUTH0_AUDIENCE` (must match the server `AUTH0_AUDIENCE`) and optional `VITE_AUTH0_SCOPE` (default `openid profile email`; add custom API scopes only when the Auth0 API defines them). `Auth0Provider` receives both through `authorizationParams`, and the client calls `getAccessTokenSilently()` without a per-call audience override, refreshing once with `cacheMode: "off"` on a backend `401 {"error":"Unauthorized"}` challenge before falling back to `loginWithRedirect`. Backend requests carry `Authorization: Bearer <access_token>`; third-party origins (Alpaca, Finnhub, FMP, sentiment, EmailJS) never receive the token. The Auth0 post-login Action adding verified `email` / `email_verified` claims remains a tenant prerequisite for new-user provisioning. When `VITE_AUTH0_AUDIENCE` is empty, the client does not request or attach a token (dev legacy compatibility only).
+The SPA reads `VITE_AUTH0_AUDIENCE` (must match the server `AUTH0_AUDIENCE`) and optional `VITE_AUTH0_SCOPE` (default `openid profile email`; add custom API scopes only when the Auth0 API defines them). `Auth0Provider` receives both through `authorizationParams`, and the client calls `getAccessTokenSilently()` without a per-call audience override, refreshing once with `cacheMode: "off"` on a backend `401 {"error":"Unauthorized"}` challenge before falling back to `loginWithRedirect`. Backend requests carry `Authorization: Bearer <access_token>`; third-party origins (EmailJS) never receive the token, and market data is fetched only through the backend `/api/market/*` proxy. The Auth0 post-login Action adding verified `email` / `email_verified` claims remains a tenant prerequisite for new-user provisioning. When `VITE_AUTH0_AUDIENCE` is empty, the client does not request or attach a token (dev legacy compatibility only).
+
+### EmailJS public-key exception
+
+EmailJS is the one documented third-party browser-side exception. `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID` and `VITE_EMAILJS_PUBLIC_KEY` are designed to be public browser identifiers (analogous to a form action URL) and remain in the Vite build. They grant no server-side data access; abuse and origin control rely on the EmailJS dashboard domain allowlist, template validation and rate limits, which are operational controls rather than client secrets. Never put private provider keys (Finnhub, FMP, Alpaca, Auth0 client secrets) in `VITE_*` variables.
 
 ## Authentication modes
 

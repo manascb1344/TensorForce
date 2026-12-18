@@ -40,7 +40,6 @@ Build images from the repository root:
 docker build -f docker/backend.Dockerfile -t tensorforce-backend:local .
 docker build -f docker/webd.Dockerfile \
   --build-arg VITE_API_BASE_URL=http://localhost:5000 \
-  --build-arg VITE_SENTIMENT_API_URL=http://localhost:5050/get_sentiment \
   -t tensorforce-webd:local .
 docker build -f docker/ml-news.Dockerfile -t tensorforce-ml-news:local .
 ```
@@ -126,13 +125,13 @@ Repository secret:
 Optional WebD build configuration (the workflow passes them to the WebD image build; omitted values
 become empty strings):
 
-- Variables: `VITE_API_BASE_URL`, `VITE_SENTIMENT_API_URL`, `VITE_AUTH0_DOMAIN`,
+- Variables: `VITE_API_BASE_URL`, `VITE_AUTH0_DOMAIN`,
   `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_AUTH0_SCOPE`,
   `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`,
   `VITE_EMAILJS_PUBLIC_KEY`. `VITE_AUTH0_AUDIENCE` must match the backend
   `AUTH0_AUDIENCE`; `VITE_AUTH0_SCOPE` defaults to `openid profile email` in the
-  WebD build when omitted.
-- Secrets: `VITE_FINNHUB_API_KEY`, `VITE_FMP_API_KEY`.
+  WebD build when omitted. Private Finnhub/FMP keys and the sentiment URL are
+  server-only settings on the backend, never WebD build arguments.
 
 Protect the `production` GitHub environment with required reviewers if you want manual approval
 before deployment. The workflow never prints secret values.

@@ -14,13 +14,18 @@ vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("../lib/api", () => ({
-	getKeys: vi.fn(),
-	updateKeys: vi.fn(),
-}));
+vi.mock("../lib/api", async (importOriginal) => {
+	const actual = await importOriginal();
+	return {
+		...actual,
+		getKeys: vi.fn(),
+		updateKeys: vi.fn(),
+	};
+});
 
 import { toast } from "react-toastify";
 import * as api from "../lib/api";
+import { ApiError } from "../lib/api";
 import Profile from "../MainDashboard/pages/Profile";
 
 const STORED_RESPONSE = {
@@ -190,17 +195,31 @@ describe("Profile credentials", () => {
 
 	it.each([
 		[
-			{ status: 401, message: "Unauthorized" },
+			new ApiError({ status: 401, message: "Unauthorized" }),
 			/session has expired/i,
 		],
-		[{ status: 403, message: "Forbidden" }, /not allowed/i],
 		[
-			{ status: 404, message: "User not found" },
+			new ApiError({ status: 403, message: "Forbidden" }),
+			/not allowed/i,
+		],
+		[
+			new ApiError({ status: 404, message: "User not found" }),
 			/profile could not be found/i,
 		],
 		[
-			{ status: 503, message: "Key encryption is not configured" },
+			new ApiError({
+				status: 503,
+				message: "Key encryption is not configured",
+			}),
 			/temporarily unavailable/i,
+		],
+		[
+			new ApiError({
+				message: "Network down",
+				kind: "network",
+				retryable: true,
+			}),
+			/network down/i,
 		],
 		[new Error("Network down"), /network down/i],
 	])(

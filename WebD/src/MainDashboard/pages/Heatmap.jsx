@@ -11,14 +11,17 @@ const Heatmap = () => {
     api.getPortfolioHistory({ period: "1A", timeframe: "1D" }, signal)
   );
 
+  const payloadValid =
+    data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    Array.isArray(data.timestamp) &&
+    Array.isArray(data.profit_loss);
+
   const values = useMemo(() => {
-    const payload = data && typeof data === "object" ? data : {};
-    const timestamps = Array.isArray(payload.timestamp)
-      ? payload.timestamp
-      : [];
-    const profitLoss = Array.isArray(payload.profit_loss)
-      ? payload.profit_loss
-      : [];
+    if (!payloadValid) return { points: [], maxAbs: 0 };
+    const timestamps = data.timestamp;
+    const profitLoss = data.profit_loss;
 
     const points = timestamps
       .map((ts, i) => {
@@ -38,7 +41,7 @@ const Heatmap = () => {
     );
 
     return { points, maxAbs };
-  }, [data]);
+  }, [data, payloadValid]);
 
   const classForValue = (value) => {
     if (!value || values.points.length === 0) return "color-empty";
@@ -67,7 +70,16 @@ const Heatmap = () => {
         />
       )}
 
-      {!loading && !error && values.points.length === 0 && (
+      {!loading && !error && !payloadValid && (
+        <StateMessage
+          state="error"
+          title="Could not load portfolio history"
+          message="The portfolio history response was malformed."
+          onRetry={retry}
+        />
+      )}
+
+      {!loading && !error && payloadValid && values.points.length === 0 && (
         <StateMessage
           state="empty"
           title="No history yet"
@@ -75,7 +87,7 @@ const Heatmap = () => {
         />
       )}
 
-      {!loading && !error && values.points.length > 0 && (
+      {!loading && !error && payloadValid && values.points.length > 0 && (
         <Card className="p-4">
           <div className="react-calendar-heatmap-fullwidth overflow-x-auto">
             <CalendarHeatmap

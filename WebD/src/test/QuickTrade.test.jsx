@@ -6,13 +6,18 @@ vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("../lib/api", () => ({
-	getLatestBar: vi.fn(),
-	submitOrder: vi.fn(),
-}));
+vi.mock("../lib/api", async (importOriginal) => {
+	const actual = await importOriginal();
+	return {
+		...actual,
+		getLatestBar: vi.fn(),
+		submitOrder: vi.fn(),
+	};
+});
 
 import { toast } from "react-toastify";
 import * as api from "../lib/api";
+import { ApiError } from "../lib/api";
 import QuickTrade from "../MainDashboard/components/QuickTrade";
 
 function setInput(selector, value) {
@@ -121,4 +126,61 @@ describe("QuickTrade Alpaca proxy wiring", () => {
 		);
 		expect(toast.success).not.toHaveBeenCalled();
 	});
+
+	it("shows bar fetch failures visibly instead of a silent n/a", async () => {
+		api.getLatestBar.mockRejectedValueOnce(
+			new ApiError({ status: 502, message: "Bars upstream failed" })
+		);
+		render(<QuickTrade />);
+
+		setInput("#qt-symbol", "tsla");
+
+		const alert = await screen.findByRole("alert");
+		expect(alert.textContent).toContain("Could not load price");
+		expect(alert.textContent).toContain("Bars upstream failed");
+	});
+
+	it.each([
+		[
+			new ApiError({ status: 400, message: "Invalid order" }),
+			/check the symbol, quantity, and order type/i,
+		],
+		[
+			new ApiError({ status: 401, message: "Unauthorized" }),
+			/session has expired/i,
+		],
+		[
+			new ApiError({ status: 403, message: "Forbidden" }),
+			/not allowed to place this order/i,
+		],
+		[
+			new ApiError({ status: 409, message: "Alpaca keys are required" }),
+			/set your Alpaca API credentials/i,
+		],
+		[
+			new ApiError({ status: 503, message: "Service unavailable" }),
+			/temporarily unavailable/i,
+		],
+		[
+			new ApiError({ message: "Timed out", kind: "timeout" }),
+			/timed out/i,
+		],
+	])(
+		"maps order failures to clear toasts (%#)",
+		async (failure, expected) => {
+			api.submitOrder.mockRejectedValueOnce(failure);
+			render(<QuickTrade />);
+
+			setInput("#qt-symbol", "AAPL");
+			fireEvent.click(
+				screen.getByRole("button", { name: "Place buy order" })
+			);
+
+			await waitFor(() =>
+				expect(toast.error).toHaveBeenCalledTimes(1)
+			);
+			expect(toast.error.mock.calls[0][0]).toMatch(expected);
+			expect(toast.success).not.toHaveBeenCalled();
+		}
+	);
 });

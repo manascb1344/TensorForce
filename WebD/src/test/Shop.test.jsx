@@ -6,14 +6,19 @@ vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("../lib/api", () => ({
-	fetchModels: vi.fn(),
-	getBuyers: vi.fn(),
-	addBuyer: vi.fn(),
-}));
+vi.mock("../lib/api", async (importOriginal) => {
+	const actual = await importOriginal();
+	return {
+		...actual,
+		fetchModels: vi.fn(),
+		getBuyers: vi.fn(),
+		addBuyer: vi.fn(),
+	};
+});
 
 import { toast } from "react-toastify";
 import * as api from "../lib/api";
+import { ApiError } from "../lib/api";
 import Shop from "../MainDashboard/pages/Shop";
 
 const MODEL = {
@@ -141,7 +146,9 @@ describe("Shop model purchases", () => {
 			"Set your Alpaca API credentials on the Profile page before getting a model.",
 		],
 	])("maps 409 %s to the matching toast", async (message, expected) => {
-		api.addBuyer.mockRejectedValue({ status: 409, message });
+		api.addBuyer.mockRejectedValue(
+			new ApiError({ status: 409, message })
+		);
 		await renderLoadedShop();
 
 		clickGetModel();
@@ -162,10 +169,9 @@ describe("Shop model purchases", () => {
 	])(
 		"maps status %s to a clear toast and resets pending",
 		async (status, expected) => {
-			api.addBuyer.mockRejectedValue({
-				status,
-				message: "backend detail",
-			});
+			api.addBuyer.mockRejectedValue(
+				new ApiError({ status, message: "backend detail" })
+			);
 			await renderLoadedShop();
 
 			clickGetModel();

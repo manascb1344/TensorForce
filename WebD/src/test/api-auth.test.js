@@ -8,6 +8,8 @@ vi.mock("@emailjs/browser", () => ({
 
 import emailjs from "@emailjs/browser";
 import * as api from "../lib/api.js";
+import { ApiError } from "../lib/api.js";
+import { backendUrl } from "../config.js";
 import {
 	resetAuthTokenHandlers,
 	setAuthTokenHandlers,
@@ -240,41 +242,67 @@ describe("api auth pipeline", () => {
 	});
 
 	it.each([
-		["finnhubSearch", () => api.finnhubSearch("apple"), "/search?"],
-		["finnhubProfile", () => api.finnhubProfile("AAPL"), "/stock/profile2?"],
-		["finnhubQuote", () => api.finnhubQuote("AAPL"), "/quote?"],
+		[
+			"finnhubSearch",
+			() => api.finnhubSearch("apple"),
+			"/api/market/finnhub/search?q=apple",
+		],
+		[
+			"finnhubProfile",
+			() => api.finnhubProfile("AAPL"),
+			"/api/market/finnhub/profile?symbol=AAPL",
+		],
+		[
+			"finnhubQuote",
+			() => api.finnhubQuote("AAPL"),
+			"/api/market/finnhub/quote?symbol=AAPL",
+		],
 		[
 			"fmpSentiment",
 			() => api.fmpSentiment("AAPL"),
-			"/v4/historical/social-sentiment?",
+			"/api/market/fmp/social-sentiment?symbol=AAPL",
 		],
-		["fmpSearch", () => api.fmpSearch("apple"), "/v3/search?"],
-	])("%s never receives an Authorization header", async (name, call, path) => {
+		[
+			"fmpSearch",
+			() => api.fmpSearch("apple"),
+			"/api/market/fmp/search?query=apple",
+		],
+	])(
+		"%s calls the backend market proxy with Bearer auth and no provider credentials",
+		async (name, call, expectedPath) => {
+			installAuthHandlers();
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValue(mockResponse({ ok: true }));
+			vi.stubGlobal("fetch", fetchMock);
+
+			await call();
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = fetchMock.mock.calls[0];
+			expect(url).toBe(`${backendUrl}${expectedPath}`);
+			const parsed = new URL(url);
+			expect(parsed.searchParams.has("token")).toBe(false);
+			expect(parsed.searchParams.has("apikey")).toBe(false);
+			expect(headerValue(init, "Authorization")).toBe("Bearer token-1");
+			expect(headerValue(init, "X-Finnhub-Token")).toBeUndefined();
+		}
+	);
+
+	it("getSentiment POSTs to the backend market proxy and returns a numeric score", async () => {
 		installAuthHandlers();
-		const fetchMock = vi.fn().mockResolvedValue(mockResponse({ ok: true }));
-		vi.stubGlobal("fetch", fetchMock);
-
-		await call();
-
-		expect(fetchMock).toHaveBeenCalledTimes(1);
-		const [url, init] = fetchMock.mock.calls[0];
-		expect(url).toContain(path);
-		expect(headerValue(init, "Authorization")).toBeUndefined();
-	});
-
-	it("getSentiment never receives an Authorization header", async () => {
-		installAuthHandlers();
-		const fetchMock = vi.fn().mockResolvedValue({
-			ok: true,
-			status: 200,
-			text: vi.fn().mockResolvedValue("0.5"),
-		});
+		const fetchMock = vi.fn().mockResolvedValue(
+			mockResponse({ symbol: "SPY", score: "0.5" })
+		);
 		vi.stubGlobal("fetch", fetchMock);
 
 		await expect(api.getSentiment("SPY")).resolves.toBe(0.5);
 		const [url, init] = fetchMock.mock.calls[0];
-		expect(url).toContain("/get_sentiment");
-		expect(headerValue(init, "Authorization")).toBeUndefined();
+		expect(url).toBe(`${backendUrl}/api/market/sentiment`);
+		expect(init.method).toBe("POST");
+		expect(headerValue(init, "Authorization")).toBe("Bearer token-1");
+		expect(headerValue(init, "Content-Type")).toBe("application/json");
+		expect(JSON.parse(init.body)).toEqual({ symbol: "SPY" });
 	});
 
 	it("sendContactEmail never receives an Authorization header", async () => {
@@ -339,9 +367,12 @@ describe("api auth pipeline", () => {
 			);
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.fetchModels()).rejects.toMatchObject({
+		const error = await api.fetchModels().catch((err) => err);
+		expect(error).toBeInstanceOf(ApiError);
+		expect(error).toMatchObject({
 			status: 401,
 			data: unauthorized,
+			authExpired: true,
 		});
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(refreshCalls(auth)).toBe(1);
@@ -450,19 +481,29 @@ describe("api auth pipeline", () => {
 		expect(loginWithRedirect).not.toHaveBeenCalled();
 	});
 
-	it("does not refresh or login for a third-party 401", async () => {
-		const auth = installAuthHandlers();
+	it("refreshes once for a backend market proxy 401 challenge", async () => {
+		const auth = installAuthHandlers({
+			token: "old-token",
+			refresh: "new-token",
+		});
 		const fetchMock = vi
 			.fn()
-			.mockResolvedValue(
+			.mockResolvedValueOnce(
 				mockResponse({ error: "Unauthorized" }, { status: 401 })
+			)
+			.mockResolvedValueOnce(
+				mockResponse([{ stocktwitsSentiment: 0.5 }])
 			);
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.finnhubQuote("AAPL")).rejects.toMatchObject({
-			status: 401,
-		});
-		expect(refreshCalls(auth)).toBe(0);
+		await expect(api.fmpSentiment("AAPL")).resolves.toEqual([
+			{ stocktwitsSentiment: 0.5 },
+		]);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(
+			headerValue(fetchMock.mock.calls[1][1], "Authorization")
+		).toBe("Bearer new-token");
+		expect(refreshCalls(auth)).toBe(1);
 		expect(auth.loginWithRedirect).not.toHaveBeenCalled();
 	});
 
@@ -474,10 +515,15 @@ describe("api auth pipeline", () => {
 			.mockResolvedValue(mockResponse(body, { status: 403 }));
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.updateKeys({ apiKey: "k" })).rejects.toMatchObject({
+		const error = await api.updateKeys({ apiKey: "k" }).catch((err) => err);
+		expect(error).toBeInstanceOf(ApiError);
+		expect(error).toMatchObject({
 			status: 403,
 			data: body,
 			message: "Forbidden",
+			kind: "http",
+			retryable: false,
+			authExpired: false,
 		});
 		expect(refreshCalls(auth)).toBe(0);
 		expect(auth.loginWithRedirect).not.toHaveBeenCalled();
