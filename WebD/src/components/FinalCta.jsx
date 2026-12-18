@@ -15,7 +15,7 @@ const FinalCta = () => {
             Start with a paper portfolio
           </h2>
           <p className="text-secondary">
-            Sign in and the simulated account is ready before the first order.
+            Sign in and the paper account is ready before the first order.
           </p>
         </div>
 

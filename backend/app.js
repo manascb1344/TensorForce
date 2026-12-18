@@ -1464,6 +1464,11 @@ export function createApp({
 				"APCA-API-KEY-ID": cfg.apcaKeyId,
 				"APCA-API-SECRET-KEY": cfg.apcaSecretKey,
 			},
+			signal: AbortSignal.timeout(
+				Number(cfg.upstreamTimeoutMs) > 0
+					? Number(cfg.upstreamTimeoutMs)
+					: 8000
+			),
 		};
 
 		try {

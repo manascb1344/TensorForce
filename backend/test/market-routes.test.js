@@ -63,7 +63,6 @@ const marketApp = ({ config = {}, responder, logger } = {}) => {
 		config: makeAuthConfig(fixture, {
 			finnhubApiKey: "fh-test-key",
 			fmpApiKey: "fmp-test-key",
-			sentimentApiUrl: "http://sentiment.test/get_sentiment",
 			upstreamTimeoutMs: 1500,
 			...config,
 		}),
@@ -80,7 +79,6 @@ test("all market routes return 401 without authentication", async () => {
 		() => request(app).get("/api/market/finnhub/search?q=apple"),
 		() => request(app).get("/api/market/finnhub/profile?symbol=AAPL"),
 		() => request(app).get("/api/market/finnhub/quote?symbol=AAPL"),
-		() => request(app).get("/api/market/fmp/social-sentiment?symbol=AAPL"),
 		() => request(app).get("/api/market/fmp/search?query=apple"),
 		() => request(app).post("/api/market/sentiment").send({ symbol: "AAPL" }),
 	];
@@ -146,74 +144,101 @@ test("Finnhub routes use fixed upstream URLs and the token header", async () => 
 	}
 });
 
-test("FMP routes append the server apikey parameter and pass through JSON", async () => {
-	const social = [{ stocktwitsSentiment: 0.68 }];
-	const search = [{ symbol: "NVDA" }];
+test("FMP search uses stable endpoints, server apikey, and name fallback", async () => {
+	const search = [
+		{ symbol: "NVDA", name: "NVIDIA Corporation", currency: "USD" },
+	];
 	const { app, calls } = marketApp({
-		responder: (url) =>
-			url.includes("social-sentiment")
-				? jsonResponse(200, social)
-				: jsonResponse(200, search),
+		responder: () => jsonResponse(200, search),
 	});
-
-	const sentiment = await request(app)
-		.get("/api/market/fmp/social-sentiment?symbol=AAPL&apikey=caller-key")
-		.set(...bearer());
-	assert.equal(sentiment.status, 200);
-	assert.deepEqual(sentiment.body, social);
 
 	const fmpSearch = await request(app)
 		.get("/api/market/fmp/search?query=nv&apikey=caller-key")
 		.set(...bearer());
 	assert.equal(fmpSearch.status, 200);
 	assert.deepEqual(fmpSearch.body, search);
-
 	assert.deepEqual(
 		calls.map((call) => call.url),
 		[
-			"https://financialmodelingprep.com/api/v4/historical/social-sentiment?symbol=AAPL&page=0&apikey=fmp-test-key",
-			"https://financialmodelingprep.com/api/v3/search?query=nv&limit=1&exchange=NYSE&apikey=fmp-test-key",
+			"https://financialmodelingprep.com/stable/search-symbol?query=nv&limit=1&apikey=fmp-test-key",
 		]
 	);
-	for (const call of calls) {
-		assert.equal(call.options.method, "GET");
-		assert.equal(call.options.signal instanceof AbortSignal, true);
-		assert.equal(call.url.includes("caller-key"), false);
-	}
-	for (const body of [sentiment.body, fmpSearch.body]) {
-		assert.equal(JSON.stringify(body).includes("fmp-test-key"), false);
-	}
+	assert.equal(calls[0].options.method, "GET");
+	assert.equal(calls[0].options.signal instanceof AbortSignal, true);
+	assert.equal(calls[0].url.includes("caller-key"), false);
+	assert.equal(JSON.stringify(fmpSearch.body).includes("fmp-test-key"), false);
+
+	const fallback = marketApp({
+		responder: (url) =>
+			url.includes("/search-symbol?")
+				? jsonResponse(200, [])
+				: jsonResponse(200, [
+						{ symbol: "APC.DE", currency: "EUR" },
+						{ symbol: "AAPL", name: "Apple Inc.", currency: "USD" },
+					]),
+	});
+	const fallbackRes = await request(fallback.app)
+		.get("/api/market/fmp/search?query=apple")
+		.set(...bearer());
+	assert.equal(fallbackRes.status, 200);
+	assert.deepEqual(fallbackRes.body, [
+		{ symbol: "AAPL", name: "Apple Inc.", currency: "USD" },
+	]);
+	assert.deepEqual(
+		fallback.calls.map((call) => call.url),
+		[
+			"https://financialmodelingprep.com/stable/search-symbol?query=apple&limit=1&apikey=fmp-test-key",
+			"https://financialmodelingprep.com/stable/search-name?query=apple&limit=10&apikey=fmp-test-key",
+		]
+	);
+	assert.equal(
+		JSON.stringify(fallbackRes.body).includes("fmp-test-key"),
+		false
+	);
 });
 
-test("POST /api/market/sentiment posts JSON and parses finite numeric text", async () => {
+test("POST /api/market/sentiment computes live Finnhub news sentiment", async () => {
+	const articles = [
+		{
+			datetime: 1797585491,
+			headline: "Company reports strong growth and beats estimates",
+			summary: "Analysts applaud the strong quarter.",
+		},
+	];
 	const { app, calls } = marketApp({
-		responder: () => textResponse(200, " 72.4\n"),
+		responder: () => jsonResponse(200, articles),
 	});
 	const res = await request(app)
 		.post("/api/market/sentiment")
 		.set(...bearer())
 		.send({ symbol: "AAPL" });
 	assert.equal(res.status, 200);
-	assert.deepEqual(res.body, { symbol: "AAPL", score: 72.4 });
+	assert.equal(res.body.symbol, "AAPL");
+	assert.equal(typeof res.body.score, "number");
+	assert.ok(res.body.score > 0.5 && res.body.score <= 1);
 	assert.equal(calls.length, 1);
-	assert.equal(calls[0].url, "http://sentiment.test/get_sentiment");
-	assert.equal(calls[0].options.method, "POST");
-	assert.equal(calls[0].options.headers["Content-Type"], "application/json");
-	assert.deepEqual(JSON.parse(calls[0].options.body), { symbol: "AAPL" });
-	assert.equal(String(calls[0].options.body).includes("fmp-test-key"), false);
-	assert.equal(calls[0].url.includes("fmp-test-key"), false);
+	const upstream = new URL(calls[0].url);
+	assert.equal(upstream.origin + upstream.pathname, "https://finnhub.io/api/v1/company-news");
+	assert.equal(upstream.searchParams.get("symbol"), "AAPL");
+	assert.ok(upstream.searchParams.get("from"));
+	assert.ok(upstream.searchParams.get("to"));
+	assert.equal(upstream.searchParams.has("token"), false);
+	assert.equal(calls[0].options.method, "GET");
+	assert.equal(calls[0].options.headers["X-Finnhub-Token"], "fh-test-key");
+	assert.equal(calls[0].options.signal instanceof AbortSignal, true);
+	assert.equal(calls[0].url.includes("fh-test-key"), false);
 
-	const zero = marketApp({ responder: () => textResponse(200, "0") });
-	const zeroRes = await request(zero.app)
+	const cached = await request(app)
 		.post("/api/market/sentiment")
 		.set(...bearer())
 		.send({ symbol: "AAPL" });
-	assert.equal(zeroRes.status, 200);
-	assert.deepEqual(zeroRes.body, { symbol: "AAPL", score: 0 });
+	assert.equal(cached.status, 200);
+	assert.equal(cached.body.score, res.body.score);
+	assert.equal(calls.length, 1);
 
-	for (const body of ["not-a-number", "", "Infinity"]) {
-		const malformed = marketApp({ responder: () => textResponse(200, body) });
-		const bad = await request(malformed.app)
+	for (const payload of [[], [{ headline: "   ", summary: "" }], { nope: true }]) {
+		const empty = marketApp({ responder: () => jsonResponse(200, payload) });
+		const bad = await request(empty.app)
 			.post("/api/market/sentiment")
 			.set(...bearer())
 			.send({ symbol: "AAPL" });
@@ -237,10 +262,6 @@ test("market routes validate symbols and search queries before upstream calls", 
 		() =>
 			request(app)
 				.get("/api/market/finnhub/quote?symbol=AA%24PL")
-				.set(...bearer()),
-		() =>
-			request(app)
-				.get("/api/market/fmp/social-sentiment?symbol=aapl")
 				.set(...bearer()),
 		() =>
 			request(app)
@@ -297,7 +318,7 @@ test("market routes validate symbols and search queries before upstream calls", 
 
 test("missing provider configuration returns 503 without calling upstream", async () => {
 	const { app, calls } = marketApp({
-		config: { finnhubApiKey: "", fmpApiKey: "", sentimentApiUrl: "" },
+		config: { finnhubApiKey: "", fmpApiKey: "" },
 	});
 	const cases = [
 		[
@@ -324,13 +345,6 @@ test("missing provider configuration returns 503 without calling upstream", asyn
 		[
 			() =>
 				request(app)
-					.get("/api/market/fmp/social-sentiment?symbol=AAPL")
-					.set(...bearer()),
-			"FMP is not configured",
-		],
-		[
-			() =>
-				request(app)
 					.get("/api/market/fmp/search?query=apple")
 					.set(...bearer()),
 			"FMP is not configured",
@@ -341,7 +355,7 @@ test("missing provider configuration returns 503 without calling upstream", asyn
 					.post("/api/market/sentiment")
 					.set(...bearer())
 					.send({ symbol: "AAPL" }),
-			"Sentiment is not configured",
+			"Finnhub is not configured",
 		],
 	];
 	for (const [makeRequest, expectedError] of cases) {
@@ -434,16 +448,14 @@ test("upstream rate limits and failures map to 429 and 502", async () => {
 test("provider keys and upstream URLs never appear in responses or logs", async () => {
 	const finnhubKey = "SENTINEL_FH_KEY_97";
 	const fmpKey = "SENTINEL_FMP_KEY_97";
-	const sentimentUrl = "http://sentiment.sentinel.invalid/get_sentiment";
 	const { logger, raw } = createCaptureLogger();
 	const upstreamError = new Error(
-		`failed ${finnhubKey} ${fmpKey} ${sentimentUrl}`
+		`failed ${finnhubKey} ${fmpKey}`
 	);
 	const { app } = marketApp({
 		config: {
 			finnhubApiKey: finnhubKey,
 			fmpApiKey: fmpKey,
-			sentimentApiUrl: sentimentUrl,
 		},
 		logger,
 		responder: async (url) => {
@@ -470,7 +482,6 @@ test("provider keys and upstream URLs never appear in responses or logs", async 
 	const forbidden = [
 		finnhubKey,
 		fmpKey,
-		sentimentUrl,
 		"finnhub.io",
 		"financialmodelingprep.com",
 	];
@@ -511,7 +522,7 @@ test("upstream requests use AbortSignal.timeout with configured and default time
 			assert.equal(call.options.signal instanceof AbortSignal, true);
 			assert.equal(typeof call.options.signal.aborted, "boolean");
 		}
-		assert.deepEqual(timeouts, [1500, 1500, 1500]);
+		assert.deepEqual(timeouts, [1500, 1500, 1500, 1500]);
 
 		timeouts.length = 0;
 		const defaultTimeout = marketApp({
@@ -530,7 +541,6 @@ test("getConfig reads market proxy env vars without requiring them", () => {
 	const defaults = getConfig({ NODE_ENV: "development" });
 	assert.equal(defaults.finnhubApiKey, "");
 	assert.equal(defaults.fmpApiKey, "");
-	assert.equal(defaults.sentimentApiUrl, "");
 	assert.equal(defaults.upstreamTimeoutMs, 8000);
 
 	const configured = getConfig({
@@ -541,12 +551,10 @@ test("getConfig reads market proxy env vars without requiring them", () => {
 		CORS_ORIGINS: "https://tensorforce.example.com",
 		FINNHUB_API_KEY: " fh-key ",
 		FMP_API_KEY: " fmp-key ",
-		SENTIMENT_API_URL: " http://ml-news:5050/get_sentiment ",
 		UPSTREAM_TIMEOUT_MS: "1500",
 	});
 	assert.equal(configured.finnhubApiKey, "fh-key");
 	assert.equal(configured.fmpApiKey, "fmp-key");
-	assert.equal(configured.sentimentApiUrl, "http://ml-news:5050/get_sentiment");
 	assert.equal(configured.upstreamTimeoutMs, 1500);
 	assert.doesNotThrow(() => validateConfig(configured));
 

@@ -27,7 +27,6 @@ vi.mock("../lib/api", async (importOriginal) => {
 		getNews: vi.fn(),
 		getOrders: vi.fn(),
 		getPositions: vi.fn(),
-		fmpSentiment: vi.fn(),
 		fmpSearch: vi.fn(),
 		addModel: vi.fn(),
 	};
@@ -87,7 +86,6 @@ describe("page error matrix", () => {
 		api.getNews.mockResolvedValue({ news: [] });
 		api.getOrders.mockResolvedValue([]);
 		api.getPositions.mockResolvedValue([]);
-		api.fmpSentiment.mockResolvedValue([{ stocktwitsSentiment: 0.8 }]);
 		api.fmpSearch.mockResolvedValue([{ symbol: "NVDA" }]);
 		api.addModel.mockResolvedValue({ message: "Model added successfully." });
 	});
@@ -224,13 +222,13 @@ describe("page error matrix", () => {
 	});
 
 	it("SentimentPage shows per-symbol failures in rows and banner, then retries", async () => {
-		api.fmpSentiment.mockImplementation((symbol) => {
+		api.getSentiment.mockImplementation((symbol) => {
 			if (symbol === "AAPL") {
 				return Promise.reject(
 					new ApiError({ status: 502, message: "Sentiment upstream failed" })
 				);
 			}
-			return Promise.resolve([{ stocktwitsSentiment: 0.8 }]);
+			return Promise.resolve(0.8);
 		});
 		render(<SentimentPage />);
 
@@ -242,7 +240,7 @@ describe("page error matrix", () => {
 		).toBeGreaterThan(0);
 		expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
 
-		api.fmpSentiment.mockResolvedValue([{ stocktwitsSentiment: 0.8 }]);
+		api.getSentiment.mockResolvedValue(0.8);
 		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
 		await waitFor(() =>

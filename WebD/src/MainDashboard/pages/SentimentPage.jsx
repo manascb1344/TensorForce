@@ -35,10 +35,8 @@ const fetchSentimentRows = (symbols, signal) =>
   Promise.all(
     symbols.map(async (symbol) => {
       try {
-        const result = await api.fmpSentiment(symbol, signal);
-        const score = normalizeSentiment(
-          Array.isArray(result) ? result[0]?.stocktwitsSentiment : null
-        );
+        const result = await api.getSentiment(symbol, signal);
+        const score = normalizeSentiment(result);
         if (score === null) {
           return {
             id: symbol,
@@ -155,7 +153,7 @@ const SentimentPage = () => {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 sm:p-6">
       <PageHeader
         title="Sentiment"
-        description="Social sentiment scores for tracked symbols from StockTwits data."
+        description="Live news sentiment scores for tracked symbols from recent Finnhub headlines."
       />
 
       <form

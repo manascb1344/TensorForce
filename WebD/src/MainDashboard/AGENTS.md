@@ -24,7 +24,7 @@ MainDashboard/
 | `/orders` | `pages/Orders.jsx` | backend `/api/alpaca/orders?status=all&limit=100`; DataTable |
 | `/news` | `pages/News.jsx` | backend `GET /news` |
 | `/heatmap` | `pages/Heatmap.jsx` | backend `/api/alpaca/account/portfolio/history`; react-calendar-heatmap |
-| `/sentiment` | `pages/SentimentPage.jsx` | backend `/api/market/fmp/social-sentiment` + `/api/market/fmp/search`; DataTable |
+| `/sentiment` | `pages/SentimentPage.jsx` | backend `/api/market/sentiment` (live Finnhub news sentiment) + `/api/market/fmp/search`; DataTable |
 | `/shop` | `pages/Shop.jsx` | backend `/api/fetchModelDetails`, `/api/keys/:email`, `/api/models/buyers/*` |
 | `/profile` | `pages/Profile.jsx` | Auth0 user + backend `/api/keys/:email`, `/api/updateKeys`; MUI |
 | `/contribute` | `pages/Contribute.jsx` | backend `POST /api/models/add` with status-mapped errors |

@@ -106,13 +106,6 @@ describe("market proxy client", () => {
 			"AAPL",
 		],
 		[
-			"fmpSentiment",
-			() => api.fmpSentiment("AAPL"),
-			"/api/market/fmp/social-sentiment",
-			"symbol",
-			"AAPL",
-		],
-		[
 			"fmpSearch",
 			() => api.fmpSearch("apple"),
 			"/api/market/fmp/search",
@@ -213,7 +206,7 @@ describe("market proxy client", () => {
 			);
 		vi.stubGlobal("fetch", fetchMock);
 
-		const error = await api.fmpSentiment("AAPL").catch((err) => err);
+		const error = await api.fmpSearch("apple").catch((err) => err);
 
 		expect(error).toBeInstanceOf(ApiError);
 		expect(error.status).toBe(429);

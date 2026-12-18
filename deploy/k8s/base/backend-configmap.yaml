@@ -8,5 +8,4 @@ data:
   PORT: "5000"
   # Override per environment (e.g. https://tensorforce.vercel.app)
   CORS_ORIGINS: https://tensorforce.example.com
-  SENTIMENT_API_URL: http://ml-news:5050/get_sentiment
   UPSTREAM_TIMEOUT_MS: "8000"

@@ -258,11 +258,6 @@ describe("api auth pipeline", () => {
 			"/api/market/finnhub/quote?symbol=AAPL",
 		],
 		[
-			"fmpSentiment",
-			() => api.fmpSentiment("AAPL"),
-			"/api/market/fmp/social-sentiment?symbol=AAPL",
-		],
-		[
 			"fmpSearch",
 			() => api.fmpSearch("apple"),
 			"/api/market/fmp/search?query=apple",
@@ -491,14 +486,10 @@ describe("api auth pipeline", () => {
 			.mockResolvedValueOnce(
 				mockResponse({ error: "Unauthorized" }, { status: 401 })
 			)
-			.mockResolvedValueOnce(
-				mockResponse([{ stocktwitsSentiment: 0.5 }])
-			);
+			.mockResolvedValueOnce(mockResponse({ c: 1 }));
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.fmpSentiment("AAPL")).resolves.toEqual([
-			{ stocktwitsSentiment: 0.5 },
-		]);
+		await expect(api.finnhubQuote("AAPL")).resolves.toEqual({ c: 1 });
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(
 			headerValue(fetchMock.mock.calls[1][1], "Authorization")

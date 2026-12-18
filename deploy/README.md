@@ -83,7 +83,7 @@ Services and ports:
 
 Optional environment variables: `NODE_ENV`, `MONGODB_URI`, `MONGODB_MODELS_URI`,
 `ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `FINNHUB_API_KEY`,
-`FMP_API_KEY`, `SENTIMENT_API_URL`, `UPSTREAM_TIMEOUT_MS`, `CORS_ORIGINS`,
+`FMP_API_KEY`, `UPSTREAM_TIMEOUT_MS`, `CORS_ORIGINS`,
 `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `AUTH0_JWKS_URI`, `AUTH_REQUIRED`,
 `API_KEY_ENCRYPTION_KEY`, `API_KEY_ENCRYPTION_KEY_ID`, `SENTIMENT_CORS_ORIGIN`, `SENTIMENT_SYMBOL`,
 and the `VITE_*` build arguments. Leave them empty for a UI-only smoke test in development mode;
@@ -190,7 +190,7 @@ complete.
 
 - `namespace.yaml`: namespace `tensorforce`.
 - `backend-configmap.yaml`: `NODE_ENV=production`, `PORT=5000`, placeholder `CORS_ORIGINS`,
-  `SENTIMENT_API_URL=http://ml-news:5050/get_sentiment`, `UPSTREAM_TIMEOUT_MS=8000`.
+  `UPSTREAM_TIMEOUT_MS=8000`.
 - `ml-news-configmap.yaml`: `SENTIMENT_PORT=5050`, `SENTIMENT_HOST=0.0.0.0`, `SENTIMENT_SYMBOL=SPY`,
   placeholder `SENTIMENT_CORS_ORIGIN`.
 - `secret.example.yaml`: placeholder-only Secret template (not applied).

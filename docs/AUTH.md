@@ -8,7 +8,7 @@ Backend server-side variables (never prefix these with `VITE_`; `VITE_*` values 
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `AUTH0_DOMAIN` | Production | empty | Auth0 tenant domain, e.g. `your-tenant.au.auth0.com` |
+| `AUTH0_DOMAIN` | Production | empty | Auth0 tenant domain, e.g. `tensorforce.us.auth0.com` |
 | `AUTH0_AUDIENCE` | Production | empty | Auth0 API identifier used as the JWT `aud` |
 | `AUTH0_ISSUER` | No | `https://<AUTH0_DOMAIN>/` | Exact expected JWT `iss`; Auth0 issuers include the trailing slash |
 | `AUTH0_JWKS_URI` | No | discovery via issuer | Explicit JWKS URL (used for local JWKS tests and non-discovery setups) |
@@ -20,10 +20,9 @@ Backend server-side variables (never prefix these with `VITE_`; `VITE_*` values 
 | `CORS_ORIGINS` | Production | empty | Comma-separated exact origins; production refuses to start when empty |
 | `ALPACA_API_KEY` / `ALPACA_API_SECRET` | No | empty | Server-side legacy/global Alpaca trading client (dev legacy only) |
 | `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` | No | empty | Server-side Alpaca market-data credentials (`/news`, `/api/alpaca/bars/:symbol`) |
-| `FINNHUB_API_KEY` | No | empty | Server-side Finnhub key for `/api/market/finnhub/*`; returns `503` when unset |
+| `FINNHUB_API_KEY` | No | empty | Server-side Finnhub key for `/api/market/finnhub/*` and live news sentiment for `/api/market/sentiment`; returns `503` when unset |
 | `FMP_API_KEY` | No | empty | Server-side Financial Modeling Prep key for `/api/market/fmp/*`; returns `503` when unset |
-| `SENTIMENT_API_URL` | No | empty | Backend-only sentiment service URL (`http://localhost:5050/get_sentiment` locally, `http://ml-news:5050/get_sentiment` in Compose/k8s); returns `503` when unset |
-| `UPSTREAM_TIMEOUT_MS` | No | `8000` | Per-request timeout for Finnhub, FMP and sentiment upstream calls |
+| `UPSTREAM_TIMEOUT_MS` | No | `8000` | Per-request timeout for Finnhub and FMP upstream calls |
 
 `NODE_ENV=production` always enforces authentication. There is no bypass flag (`AUTH_DISABLED` is not supported). Production startup throws a configuration error when `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, a valid `API_KEY_ENCRYPTION_KEY` or `CORS_ORIGINS` is missing.
 
@@ -101,18 +100,17 @@ The injectable `alpacaFactory` defaults to `new Alpaca({ keyId, secretKey, paper
 
 ## Market data proxy
 
-All `/api/market/*` endpoints are mounted behind `requireAuth`. Private Finnhub and FMP keys stay on the server; the client never receives them. Responses are not cached in this pass.
+All `/api/market/*` endpoints are mounted behind `requireAuth`. Private Finnhub and FMP keys stay on the server; the client never receives them. Sentiment responses are cached in memory for 60 seconds per symbol.
 
 | Method and path | Behavior |
 | --- | --- |
 | `GET /api/market/finnhub/search?q=` | Validates `q` (1-64 characters), calls `https://finnhub.io/api/v1/search` with `X-Finnhub-Token`, returns upstream JSON |
 | `GET /api/market/finnhub/profile?symbol=` | Validates `symbol` (`^[A-Z][A-Z0-9.-]{0,9}$`), calls `/stock/profile2`, returns upstream JSON |
 | `GET /api/market/finnhub/quote?symbol=` | Validates `symbol`, calls `/quote`, returns upstream JSON |
-| `GET /api/market/fmp/social-sentiment?symbol=` | Validates `symbol`, calls FMP `/v4/historical/social-sentiment` with `apikey` query param, returns upstream JSON |
-| `GET /api/market/fmp/search?query=` | Validates `query` (1-64 characters), calls FMP `/v3/search` with `apikey` query param, returns upstream JSON |
-| `POST /api/market/sentiment` | Validates body `{symbol}`, posts `{symbol}` JSON to `SENTIMENT_API_URL`, parses a finite numeric response body and returns `{symbol, score}` |
+| `GET /api/market/fmp/search?query=` | Validates `query` (1-64 characters), calls stable FMP `/search-symbol` with `apikey` query param, falls back to `/search-name` and returns the first USD match |
+| `POST /api/market/sentiment` | Validates body `{symbol}`, fetches live Finnhub `/company-news` for the last 14 days, scores headlines and summaries with the server-side sentiment analyzer, and returns `{symbol, score}` (0 to 1) |
 
-Validation failures return `400 {"error":"Invalid symbol"}` or `400 {"error":"Invalid query"}`. A missing provider key/URL returns `503 {"error":"<Provider> is not configured"}`. Upstream `429` maps to `429 {"error":"Upstream rate limit"}`; other non-ok statuses, network errors, timeouts and malformed responses map to `502 {"error":"<Provider> request failed"}`. Requests use `AbortSignal.timeout(UPSTREAM_TIMEOUT_MS || 8000)`. Provider keys and upstream URLs are never logged or returned in response bodies.
+Validation failures return `400 {"error":"Invalid symbol"}` or `400 {"error":"Invalid query"}`. A missing provider key returns `503 {"error":"<Provider> is not configured"}`. Upstream `429` maps to `429 {"error":"Upstream rate limit"}`; other non-ok statuses, network errors, timeouts and malformed responses map to `502 {"error":"<Provider> request failed"}`. Requests use `AbortSignal.timeout(UPSTREAM_TIMEOUT_MS || 8000)`. Provider keys and upstream URLs are never logged or returned in response bodies.
 
 ## CORS
 
@@ -146,5 +144,5 @@ Operator order:
 - [ ] Back up both databases, update/disable `ML/News/SentimentBot.py` (issue #98), run `yarn migrate:keys` dry-run, then `yarn migrate:keys --apply`, and re-run to confirm a no-op.
 - [ ] Confirm production startup fails closed when Auth0, encryption or CORS config is missing, and that anonymous protected routes return `401`.
 - [ ] Verify `/api/alpaca/*` uses per-user keys and that `/api/alpaca/bars/:symbol` uses only server-side market-data keys.
-- [ ] Set `FINNHUB_API_KEY`, `FMP_API_KEY`, `SENTIMENT_API_URL` (and optional `UPSTREAM_TIMEOUT_MS`) for the market proxy and verify `/api/market/*` requires authentication.
+- [ ] Set `FINNHUB_API_KEY`, `FMP_API_KEY` (and optional `UPSTREAM_TIMEOUT_MS`) for the market proxy and verify `/api/market/*` requires authentication.
 - [ ] Note that caches and metrics are per-process: the TTL cache and Prometheus counters reset on pod restart and are not shared across replicas (bounded staleness by TTL). Scrape `/metrics` per pod and keep it internal.

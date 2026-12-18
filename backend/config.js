@@ -63,7 +63,6 @@ export function getConfig(env = process.env) {
 		apcaSecretKey: env.APCA_API_SECRET_KEY || env.ALPACA_API_SECRET || "",
 		finnhubApiKey: (env.FINNHUB_API_KEY || "").trim(),
 		fmpApiKey: (env.FMP_API_KEY || "").trim(),
-		sentimentApiUrl: (env.SENTIMENT_API_URL || "").trim(),
 		upstreamTimeoutMs: parseNumber(env.UPSTREAM_TIMEOUT_MS, 8000),
 		logLevel: (env.LOG_LEVEL || "info").toLowerCase(),
 		logBodies: parseBool(env.LOG_BODIES, false),

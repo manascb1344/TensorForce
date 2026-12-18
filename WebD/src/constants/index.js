@@ -25,13 +25,13 @@ export const features = [
     id: "paper-execution",
     icon: LuBookOpen,
     title: "Paper execution",
-    content: "Place orders on a simulated account where mistakes cost nothing.",
+    content: "Place orders on a paper account where mistakes cost nothing.",
   },
   {
     id: "market-context",
     icon: LuNewspaper,
     title: "Market context",
-    content: "News and social sentiment sit next to the chart before you commit.",
+    content: "News and market sentiment sit next to the chart before you commit.",
   },
 ];
 
@@ -52,8 +52,8 @@ export const productCapabilities = [
   {
     id: "sentiment",
     icon: LuGauge,
-    title: "Social sentiment",
-    content: "A sentiment gauge aggregated from recent public posts.",
+    title: "News sentiment",
+    content: "A live sentiment gauge computed from recent Finnhub news headlines.",
   },
   {
     id: "heatmap",

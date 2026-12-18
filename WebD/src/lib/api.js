@@ -721,14 +721,6 @@ export function finnhubQuote(symbol, options) {
 	);
 }
 
-export function fmpSentiment(symbol, options) {
-	return marketRequest(
-		"/api/market/fmp/social-sentiment",
-		{ symbol: symbol ?? "" },
-		options
-	);
-}
-
 export function fmpSearch(query, options) {
 	return marketRequest(
 		"/api/market/fmp/search",

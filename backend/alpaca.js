@@ -357,6 +357,11 @@ export function createAlpacaRouter({
 						"APCA-API-KEY-ID": config.apcaKeyId,
 						"APCA-API-SECRET-KEY": config.apcaSecretKey,
 					},
+					signal: AbortSignal.timeout(
+						Number(config.upstreamTimeoutMs) > 0
+							? Number(config.upstreamTimeoutMs)
+							: 8000
+					),
 				}
 			);
 			if (!response || !response.ok) {
