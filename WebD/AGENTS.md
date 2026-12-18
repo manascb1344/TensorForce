@@ -18,7 +18,7 @@ TensorForce frontend: Vite 5 + React 18 SPA (JavaScript/JSX, no TypeScript), Tai
 
 ## CONVENTIONS
 - Run from `WebD/`: `yarn install`, `yarn dev` (Vite default port 5173 — README incorrectly says 3000), `yarn build` → `dist/`.
-- Vite env: only `VITE_*` is exposed and it is compiled into the client bundle. Current code reads `VITE_ALPACA_API_KEY`, `VITE_ALPACA_API_SECRET`, `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`.
+- Vite env: only `VITE_*` is exposed and it is compiled into the client bundle. Client code reads only public values such as `VITE_API_BASE_URL`, `VITE_AUTH0_*`, and EmailJS public IDs; Alpaca trading/data calls are proxied by the backend.
 - Styles: Tailwind utilities primary; global CSS in `src/index.css`, `src/MainDashboard/App.css` (both declare `@tailwind` directives), `src/MainDashboard/pages/styles.css`, `CompanyFinancials/components/a.css`. MUI only in `pages/Profile.jsx` + `components/QuickTrade.jsx`; styled-components only in `QuickTrade.jsx`.
 - SPA routing: add landing-level routes in `src/AppRoutes.jsx`, dashboard routes in `src/MainDashboard/Dashv2.jsx`; Vercel rewrite handles deep links.
 - Use yarn per README/contributing; `WebD/` has both `yarn.lock` and `pnpm-lock.yaml`.
@@ -30,7 +30,7 @@ TensorForce frontend: Vite 5 + React 18 SPA (JavaScript/JSX, no TypeScript), Tai
 - Version skew: `@mui/material ^6.0.2` with `@mui/icons-material ^5.15.13`.
 - `clean-start` script mixes `yarn install`, CRA cache cleanup and `npm run dev --reset-cache` (stale CRA flags).
 - Legacy configs/dirs: root `../craco.config.js` and root `../package.json` are unused; `WebD/backup/` is an empty untracked skeleton — ignore both.
-- Never treat `VITE_*` values as secret: Alpaca secret keys are sent from ~9 client files via `APCA-API-SECRET-KEY` headers; keep secrets server-side.
+- Never treat `VITE_*` values as secret: anything compiled into the browser bundle is public; keep server secrets and Alpaca data keys on the backend.
 - `src/MainDashboard/material.css` is a 3.4 MB single-line minified Syncfusion theme imported globally by `Dashv2.jsx`; don't edit or expand it.
 - Tailwind dynamic class interpolation (`text-${...}`, `w-${...}`) appears in `MainDashboard/components/Button.jsx`, `pages/Dashboard.jsx`, `components/RecentTrnx.jsx` — JIT will not generate those classes.
-- `.env` is not gitignored; `VITE_AUTH0_*` / `VITE_ALPACA_*` are missing from root `.env`/`.env.example`.
+- `.env` is not gitignored; `VITE_AUTH0_*` values are documented in root `.env.example`.

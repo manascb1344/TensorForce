@@ -72,8 +72,6 @@ jobs:
             VITE_AUTH0_CLIENT_ID=${{ vars.VITE_AUTH0_CLIENT_ID }}
             VITE_AUTH0_AUDIENCE=${{ vars.VITE_AUTH0_AUDIENCE }}
             VITE_AUTH0_SCOPE=${{ vars.VITE_AUTH0_SCOPE }}
-            VITE_ALPACA_API_KEY=${{ secrets.VITE_ALPACA_API_KEY }}
-            VITE_ALPACA_API_SECRET=${{ secrets.VITE_ALPACA_API_SECRET }}
             VITE_FINNHUB_API_KEY=${{ secrets.VITE_FINNHUB_API_KEY }}
             VITE_FMP_API_KEY=${{ secrets.VITE_FMP_API_KEY }}
             VITE_EMAILJS_SERVICE_ID=${{ vars.VITE_EMAILJS_SERVICE_ID }}

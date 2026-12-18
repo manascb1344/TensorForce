@@ -65,7 +65,9 @@ const QuickTrade = () => {
 		api
 			.getLatestBar(trimmedSymbol, controller.signal)
 			.then((result) => {
-				if (active) setBar(result?.bar ?? null);
+				if (active) {
+					setBar(result?.bars?.[trimmedSymbol] ?? result?.bar ?? null);
+				}
 			})
 			.catch(() => {
 				if (active) setBar(null);
@@ -103,7 +105,7 @@ const QuickTrade = () => {
 				type: orderType,
 				time_in_force: timeInForce,
 				symbol: trimmedSymbol,
-				qty: String(qty),
+				qty,
 				...(orderType === "limit"
 					? { limit_price: Number(limit) }
 					: {}),

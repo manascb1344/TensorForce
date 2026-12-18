@@ -25,7 +25,7 @@ CompanyFinancials/
 | Symbol selection | `components/Search.jsx` → `SearchResults.jsx` | `searchSymbol` (Finnhub) → `setStockSymbol` on StockContext |
 | Quote/details | `components/Dashboard.jsx` | `fetchStockDetails` + `fetchQuote` on symbol change; renders Overview/Details/Header/Chart |
 | Chart | `components/Chart.jsx` | active `react-tradingview-widget`; ~55 lines of commented embed above it |
-| Orders | `components/Header.jsx` | POST `paper-api.alpaca.markets/v2/orders` with `VITE_ALPACA_API_KEY/SECRET`; quantity input |
+| Orders | `components/Header.jsx` | POST backend `/api/alpaca/orders` through `lib/api.js` with a numeric quantity; quantity input |
 | Finnhub API | `utils/api/stock-api.js` | base `https://finnhub.io/api/v1` + hardcoded token; `searchSymbol`, `fetchStockDetails`, `fetchQuote`, `fetchHistoricalData` (unused) |
 | Timeframes | `constants/config.js` | `chartConfig` (1D/1W/1M/1Y resolutions) — currently unreferenced |
 | Date helpers | `utils/helpers/date-helper.js` | convert/create date helpers — currently unreferenced |
@@ -38,7 +38,7 @@ CompanyFinancials/
 - JSDoc comments exist in `stock-api.js`; components are function components with default exports.
 
 ## ANTI-PATTERNS
-- Hardcoded Finnhub API token in `utils/api/stock-api.js` — don't add more keys; `VITE_*` Alpaca headers are exposed in the client bundle.
+- Hardcoded Finnhub API token in `utils/api/stock-api.js` — don't add more keys; Alpaca orders go through the backend proxy, never expose private keys in the client bundle.
 - Dead/broken code: `Home.jsx` (class component importing undeclared `react-bootstrap` + `Services/AlpacaAPI.js` → undeclared `apisauce`), `Account.jsx`, `Stock.jsx`, `AlpacaDash.jsx` (imports nonexistent `./AlpacaContext/StockContext`), `components/ChartFilter.jsx`, `components/ThemeIcon.jsx` (commented out), `constants/mock.js` (commented), `constants/config.js`, `utils/helpers/date-helper.js`.
 - `Header.jsx` mixes search header + order placement and is called with `name` in one branch and `stockDetails` in another; `quantity` can be 0/NaN.
 - `currentMode` is used as a boolean in Card/Details/Search/Chart (`Themes.DARK` always); `font-quicksand` is not defined in `tailwind.config.cjs`.

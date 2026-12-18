@@ -98,8 +98,6 @@ jobs:
               VITE_AUTH0_CLIENT_ID=
               VITE_AUTH0_AUDIENCE=
               VITE_AUTH0_SCOPE=
-              VITE_ALPACA_API_KEY=
-              VITE_ALPACA_API_SECRET=
               VITE_FINNHUB_API_KEY=
               VITE_FMP_API_KEY=
               VITE_EMAILJS_SERVICE_ID=

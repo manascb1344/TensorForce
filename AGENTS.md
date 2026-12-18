@@ -58,7 +58,7 @@ JSX symbol centrality is unmeasured (no `node_modules`/TypeScript → tsserver u
 - Never add model weights/CSV/`__pycache__` artifacts: 516 `.h5` + CSVs + SavedModel dirs are already tracked, as is `__pycache__`.
 - Don't rely on broken ML scripts as-is: `Trader.py`, `Deployment/alpaca.py`, `Alpaca/*.py`, `News/app.py` use `os`/`REST` without imports; `Deployment/Givereq.py` uses an unfitted scaler; `model2/DNNgenerateh5.py` uses undefined `StandardScaler`/`model`; `ManasTest/Deploy.py` hardcodes `"INFY.NS "` (trailing space) and loads from CWD; `News/SentimentBot.py` imports nonexistent `estimate_sentiment`.
 - Don't duplicate code further: `Backtest.py` exists twice; the Dense pipeline is copy-pasted across `model2`, `ManasTest`, `Deployment`; `createh5.ipynb` ≈ `h5create.py`; `Untitled14.ipynb` supersedes `Model1.ipynb`.
-- Don't add hardcoded URLs or API keys: components embed `tensorforce-backend.onrender.com`, `paper-api.alpaca.markets`, `localhost:5050`, FMP/Finnhub tokens.
+- Don't add hardcoded URLs or API keys: legacy components may embed `tensorforce-backend.onrender.com`, `localhost:5050`, FMP/Finnhub tokens; Alpaca calls belong behind the backend `/api/alpaca/*` proxy.
 - Backend routes return plaintext API keys by email (`/api/keys/:email`, `/api/models/buyers/:model_id`), `/api/authenticate` auto-creates unknown users, CORS is open (`app.use(cors())`).
 - Don't treat root `package.json` or `craco.config.js` as active: the app build is Vite in `WebD/`. Root/WebD/backend each carry multiple lockfiles — use yarn per docs, don't add another.
 
@@ -80,7 +80,7 @@ No test/lint/typecheck scripts exist; `backend` `npm test` is a placeholder that
 
 ## NOTES
 - README/contributing say `pip install -r requirements.txt` in `ML/`, but no such file exists; only `ML/News/requirements.txt` (no tensorflow/keras).
-- Frontend code reads `VITE_ALPACA_API_KEY/SECRET` and `VITE_AUTH0_DOMAIN/CLIENT_ID`, none of which exist in `.env`/`.env.example`; `Dashv2.jsx` hardcodes Auth0 domain/clientId in a second nested `Auth0Provider`.
+- Frontend code reads `VITE_AUTH0_DOMAIN/CLIENT_ID` and `VITE_AUTH0_AUDIENCE/SCOPE`; `Dashv2.jsx` hardcodes Auth0 domain/clientId in a second nested `Auth0Provider`.
 - Nested dashboard routes use absolute paths (`path="/orders"`) under the `/dashboardv2/*` wildcard while Sidebar links go to `/dashboardv2/<name>` — verify routing before trusting it.
 - `WebD/backup/` is an empty untracked skeleton; `content/models/INFY.h5` is 0 bytes; `ML/ManasLatest19.01/app.py` and `ML/model2/rough.ipynb` are empty.
 - `node_modules` is not installed anywhere, so no frontend build/tests can run without an install; no `.env` is gitignored.
