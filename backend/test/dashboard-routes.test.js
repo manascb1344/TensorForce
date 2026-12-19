@@ -127,6 +127,7 @@ test("/api/dashboard requires authentication", async () => {
 	const { app } = makeApp();
 	const res = await request(app).post("/api/dashboard").send({});
 	assert.equal(res.status, 401);
+	assert.deepEqual(res.body, { error: "Unauthorized" });
 });
 
 test("/api/dashboard returns live account, clock, history, activities and sentiment in one request", async () => {

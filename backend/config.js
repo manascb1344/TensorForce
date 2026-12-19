@@ -50,6 +50,7 @@ export function getConfig(env = process.env) {
 		auth0Audience: (env.AUTH0_AUDIENCE || "").trim(),
 		auth0Issuer: auth0Issuer || defaultIssuerForDomain(auth0Domain),
 		auth0JwksUri: (env.AUTH0_JWKS_URI || "").trim(),
+		auth0ClaimNamespace: (env.AUTH0_CLAIM_NAMESPACE || "").trim(),
 		apiKeyEncryptionKey: (env.API_KEY_ENCRYPTION_KEY || "").trim(),
 		keyId: (env.API_KEY_ENCRYPTION_KEY_ID || "v1").trim() || "v1",
 		allowLegacyPlaintextKeys: parseBool(

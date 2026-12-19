@@ -98,9 +98,9 @@ test("routes pass projections to Mongo queries", async () => {
 	assert.equal(buyersRes.status, 200);
 	assert.deepEqual(buyersArgs, [
 		{ model_id: 2 },
-		{ "buyers.apiKey": 1 },
+		{ buyers: 1 },
 	]);
-	assert.deepEqual(buyersRes.body, [{ apiKey: "k" }]);
+	assert.deepEqual(buyersRes.body, [{ owned: true }]);
 
 	let authArgs;
 	const UserDetailsAuth = {
@@ -342,7 +342,7 @@ test("PUT /api/updateKeys uses updateOne with positional $set", async () => {
 		apiSecretKey: "new-secret",
 	});
 	assert.equal(missing.status, 404);
-	assert.deepEqual(missing.body, { message: "User not found" });
+	assert.deepEqual(missing.body, { error: "User not found" });
 });
 
 test("getNextUserId queries only user_id sorted and limited with lean", async () => {

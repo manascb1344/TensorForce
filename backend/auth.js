@@ -1,4 +1,8 @@
 import { auth } from "express-oauth2-jwt-bearer";
+import { sendError } from "./error-response.js";
+
+const normalizeClaimNamespace = (value) =>
+	typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
 
 const defaultIssuerForDomain = (domain) => {
 	if (!domain) return "";
@@ -71,11 +75,12 @@ export const sendUnauthorized = (res, error, challenge) => {
 	} else if (challenge) {
 		res.setHeader("WWW-Authenticate", challenge);
 	}
-	return res.status(401).json({ error: "Unauthorized" });
+	return sendError(res, 401, "Unauthorized");
 };
 
 export function createAuthMiddleware(config = {}) {
 	const authRequired = isAuthRequired(config);
+	const claimNamespace = normalizeClaimNamespace(config.auth0ClaimNamespace);
 	const verifier = authRequired
 		? buildTokenVerifier(config)
 		: (() => {
@@ -92,6 +97,7 @@ export function createAuthMiddleware(config = {}) {
 	}
 
 	return function requireAuth(req, res, next) {
+		req.auth0ClaimNamespace = claimNamespace;
 		const authorization = req.headers?.authorization;
 		const hasAuthorization =
 			typeof authorization === "string" && authorization.trim().length > 0;
@@ -133,19 +139,28 @@ export function getIdentity(req) {
 	) {
 		return null;
 	}
+	const namespace = normalizeClaimNamespace(req?.auth0ClaimNamespace);
+	const readClaim = (name) => {
+		if (namespace) {
+			const namespaced = payload[`${namespace}/${name}`];
+			if (namespaced !== undefined && namespaced !== null) return namespaced;
+		}
+		return payload[name];
+	};
 	const scopes =
 		typeof payload.scope === "string"
 			? payload.scope.split(/\s+/).filter(Boolean)
 			: Array.isArray(payload.scopes)
 			? payload.scopes.filter((scope) => typeof scope === "string")
 			: [];
+	const email = readClaim("email");
 	const identity = {
 		sub: payload.sub,
-		emailVerified: payload.email_verified !== false,
+		emailVerified: readClaim("email_verified") !== false,
 		scopes,
 	};
-	if (typeof payload.email === "string" && payload.email.trim().length > 0) {
-		identity.email = payload.email.trim();
+	if (typeof email === "string" && email.trim().length > 0) {
+		identity.email = email.trim();
 	}
 	return identity;
 }

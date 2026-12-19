@@ -23,6 +23,7 @@ import { pooledFetch } from "./http.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
 import { createCache } from "./src/utils/cache.js";
+import { sendError } from "./error-response.js";
 
 const APP_DEFAULTS = {
 	nodeEnv: "development",
@@ -38,6 +39,7 @@ const APP_DEFAULTS = {
 	auth0Audience: "",
 	auth0Issuer: "",
 	auth0JwksUri: "",
+	auth0ClaimNamespace: "",
 	apiKeyEncryptionKey: "",
 	keyId: "v1",
 	alpacaPaper: true,
@@ -250,10 +252,7 @@ export function createApp({
 			: null;
 
 	const dbUnavailable = (res, name) =>
-		res.status(503).json({
-			success: false,
-			message: `${name} database is not configured`,
-		});
+		sendError(res, 503, `${name} database is not configured`);
 
 	const logRouteError = (req, message, error) => {
 		log.error(message, { error, requestId: req.requestId });
@@ -515,10 +514,7 @@ export function createApp({
 				databases: { customers: true, models: true },
 			});
 		}
-		return res.status(503).json({
-			status: "not ready",
-			databases: { customers: false, models: false },
-		});
+		return sendError(res, 503, "Not ready");
 	});
 
 	if (metricsEnabled) {
@@ -545,7 +541,7 @@ export function createApp({
 				identity.email &&
 				!identity.emailVerified
 			) {
-				return res.status(403).json({ error: "Email not verified" });
+				return sendError(res, 403, "Email not verified");
 			}
 			if (
 				authMode &&
@@ -553,32 +549,32 @@ export function createApp({
 				identity.email &&
 				normalizeEmail(body.email) !== normalizeEmail(identity.email)
 			) {
-				return res.status(403).json({ error: "Email mismatch" });
+				return sendError(res, 403, "Email mismatch");
 			}
 			let email;
 			if (authMode) {
 				if (!identity.email) {
-					return res.status(400).json({ error: "Email claim required" });
+					return sendError(res, 400, "Email claim required");
 				}
 				if (!identity.emailVerified) {
-					return res.status(403).json({ error: "Email not verified" });
+					return sendError(res, 403, "Email not verified");
 				}
 				email = normalizeEmail(identity.email);
 				if (body.email && normalizeEmail(body.email) !== email) {
-					return res.status(403).json({ error: "Email mismatch" });
+					return sendError(res, 403, "Email mismatch");
 				}
 			} else {
 				email = normalizeEmail(body.email);
 			}
 			if (!email) {
-				return res.status(400).json({ error: "Email is required" });
+				return sendError(res, 400, "Email is required");
 			}
 			const existing = await UserDetails.findOne(
 				{ "user.email": email },
 				{ _id: 1 }
 			);
 			if (existing) {
-				return res.status(409).json({ message: "User already exists" });
+				return sendError(res, 409, "User already exists");
 			}
 			const auth0Sub = authMode ? identity.sub : body.auth0Sub;
 			if (auth0Sub) {
@@ -587,7 +583,7 @@ export function createApp({
 					{ _id: 1 }
 				);
 				if (existingSub) {
-					return res.status(409).json({ message: "User already exists" });
+					return sendError(res, 409, "User already exists");
 				}
 			}
 			const hasKeys =
@@ -595,12 +591,10 @@ export function createApp({
 				body.apiSecretKey !== undefined;
 			if (hasKeys) {
 				if (!isValidKeyValue(body.apiKey) || !isValidKeyValue(body.apiSecretKey)) {
-					return res.status(400).json({ message: "Missing required fields" });
+					return sendError(res, 400, "Missing required fields");
 				}
 				if (!encryptionKey) {
-					return res
-						.status(503)
-						.json({ message: "Key encryption is not configured" });
+					return sendError(res, 503, "Key encryption is not configured");
 				}
 			}
 			try {
@@ -630,14 +624,14 @@ export function createApp({
 				);
 			} catch (error) {
 				if (error?.code === 11000) {
-					return res.status(409).json({ message: "User already exists" });
+					return sendError(res, 409, "User already exists");
 				}
 				throw error;
 			}
 			return res.status(201).json({ message: "User created successfully!" });
 		} catch (error) {
 			logRouteError(req, "Error creating user", error);
-			return res.status(500).json({ message: "Internal server error" });
+			return sendError(res, 500, "Internal server error");
 		}
 	});
 
@@ -653,14 +647,15 @@ export function createApp({
 				if (synced.status === 401) {
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
-				return res.status(synced.status).json(synced.body);
+				if (synced.status !== 200) {
+					return sendError(res, synced.status, synced.body.error);
+				}
+				return res.json(synced.body);
 			}
 
 			const email = normalizedBodyEmail;
 			if (!email) {
-				return res
-					.status(400)
-					.json({ success: false, message: "Email is required" });
+				return sendError(res, 400, "Email is required");
 			}
 			const existingUser = await UserDetails.findOne(
 				{ "user.email": email },
@@ -686,17 +681,13 @@ export function createApp({
 						  )
 						: null;
 					if (!entry) {
-						return res
-							.status(401)
-							.json({ success: false, message: "Invalid credentials" });
+						return sendError(res, 401, "Invalid credentials");
 					}
 					let decrypted;
 					try {
 						decrypted = decryptKeysForEntry(entry);
 					} catch {
-						return res
-							.status(401)
-							.json({ success: false, message: "Invalid credentials" });
+						return sendError(res, 401, "Invalid credentials");
 					}
 					const apiKeyMatches = safeEqual(
 						typeof body.apiKey === "string" ? body.apiKey : "",
@@ -707,9 +698,7 @@ export function createApp({
 						decrypted.apiSecretKey
 					);
 					if (!apiKeyMatches || !secretMatches) {
-						return res
-							.status(401)
-							.json({ success: false, message: "Invalid credentials" });
+						return sendError(res, 401, "Invalid credentials");
 					}
 				}
 				return res.json({
@@ -732,14 +721,10 @@ export function createApp({
 					!isValidKeyValue(providedApiKey) ||
 					!isValidKeyValue(providedSecret)
 				) {
-					return res
-						.status(400)
-						.json({ success: false, message: "Missing required fields" });
+					return sendError(res, 400, "Missing required fields");
 				}
 				if (!encryptionKey) {
-					return res
-						.status(503)
-						.json({ message: "Key encryption is not configured" });
+					return sendError(res, 503, "Key encryption is not configured");
 				}
 			}
 			try {
@@ -788,9 +773,7 @@ export function createApp({
 			});
 		} catch (error) {
 			logRouteError(req, "Error during authentication", error);
-			return res
-				.status(500)
-				.json({ success: false, message: "Internal Server Error" });
+			return sendError(res, 500, "Internal Server Error");
 		}
 	});
 
@@ -807,9 +790,7 @@ export function createApp({
 			res.status(200).json({ success: true, modeldetails });
 		} catch (error) {
 			logRouteError(req, "Error fetching ModelDetails", error);
-			res
-				.status(500)
-				.json({ success: false, message: "Internal server error" });
+			return sendError(res, 500, "Internal server error");
 		}
 	});
 
@@ -829,7 +810,7 @@ export function createApp({
 				Number.isFinite(price) &&
 				price >= 0;
 			if (!validName || !validPrice) {
-				return res.status(400).json({ error: "Missing required fields." });
+				return sendError(res, 400, "Missing required fields.");
 			}
 
 			const maxModel = await ModelDetails.findOne({}, { model_id: 1 })
@@ -861,7 +842,7 @@ export function createApp({
 			return res.status(201).json({ message: "Model added successfully." });
 		} catch (error) {
 			logRouteError(req, "Error adding model", error);
-			return res.status(500).json({ error: "Internal Server Error" });
+			return sendError(res, 500, "Internal Server Error");
 		}
 	});
 
@@ -875,7 +856,7 @@ export function createApp({
 			const authMode = cfg.authRequired || Boolean(identity);
 			try {
 				if (!Number.isInteger(modelId) || modelId <= 0) {
-					return res.status(400).json({ error: "Invalid model id." });
+					return sendError(res, 400, "Invalid model id.");
 				}
 				const body = req.body || {};
 				if (authMode) {
@@ -886,9 +867,11 @@ export function createApp({
 						body.apiKey !== undefined ||
 						body.apiSecretKey !== undefined
 					) {
-						return res
-							.status(400)
-							.json({ error: "Credential fields are not accepted." });
+						return sendError(
+							res,
+							400,
+							"Credential fields are not accepted."
+						);
 					}
 					const userDoc = await UserDetails?.findOne(
 						{ "user.auth0Sub": identity.sub },
@@ -898,20 +881,14 @@ export function createApp({
 						? pickUserEntry(userDoc, (u) => u.auth0Sub === identity.sub)
 						: null;
 					if (!entry || !entry.apiKey || !entry.apiSecretKey) {
-						return res
-							.status(409)
-							.json({ error: "Alpaca keys are required." });
+						return sendError(res, 409, "Alpaca keys are required.");
 					}
 					if (!encryptionKey) {
-						return res
-							.status(503)
-							.json({ message: "Key encryption is not configured" });
+						return sendError(res, 503, "Key encryption is not configured");
 					}
 					const decrypted = decryptKeysForEntry(entry);
 					if (!decrypted.apiKey) {
-						return res
-							.status(409)
-							.json({ error: "Alpaca keys are required." });
+						return sendError(res, 409, "Alpaca keys are required.");
 					}
 					const apiKey = decrypted.apiKey;
 					const fingerprint = secretFingerprint(apiKey, encryptionKey);
@@ -924,7 +901,7 @@ export function createApp({
 						{ buyers: 1 }
 					);
 					if (!existingModel) {
-						return res.status(404).json({ error: "Model not found." });
+						return sendError(res, 404, "Model not found.");
 					}
 					const buyers = Array.isArray(existingModel.buyers)
 						? existingModel.buyers
@@ -960,7 +937,7 @@ export function createApp({
 						return false;
 					});
 					if (duplicate) {
-						return res.status(409).json({ error: "Buyer already exists." });
+						return sendError(res, 409, "Buyer already exists.");
 					}
 					const buyerEntry = {
 						apiKeyFingerprint: fingerprint,
@@ -973,7 +950,7 @@ export function createApp({
 						{ new: true }
 					);
 					if (!model) {
-						return res.status(404).json({ error: "Model not found." });
+						return sendError(res, 404, "Model not found.");
 					}
 					return res
 						.status(200)
@@ -982,12 +959,10 @@ export function createApp({
 
 				const { apiKey, apiSecretKey } = body;
 				if (!isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
-					return res.status(400).json({ error: "Missing required fields." });
+					return sendError(res, 400, "Missing required fields.");
 				}
 				if (!encryptionKey) {
-					return res
-						.status(503)
-						.json({ message: "Key encryption is not configured" });
+					return sendError(res, 503, "Key encryption is not configured");
 				}
 				const buyerEntry = {
 					apiKey: encryptSecret(apiKey, {
@@ -1004,14 +979,14 @@ export function createApp({
 					{ new: true }
 				);
 				if (!model) {
-					return res.status(404).json({ error: "Model not found." });
+					return sendError(res, 404, "Model not found.");
 				}
 				return res
 					.status(200)
 					.json({ message: "Buyer added successfully." });
 			} catch (error) {
 				logRouteError(req, "Error adding buyer", error);
-				return res.status(500).json({ error: "Internal Server Error" });
+				return sendError(res, 500, "Internal Server Error");
 			}
 		}
 	);
@@ -1027,7 +1002,7 @@ export function createApp({
 			const authMode = cfg.authRequired || Boolean(identity);
 			try {
 				if (!/^\d+$/.test(rawUserId) || !Number.isInteger(userId) || userId <= 0) {
-					return res.status(400).json({ error: "Invalid user id" });
+					return sendError(res, 400, "Invalid user id");
 				}
 				const body = req.body || {};
 				const modelId = body.model_id;
@@ -1041,12 +1016,12 @@ export function createApp({
 					!Number.isFinite(amount) ||
 					(transactionType !== "buy" && transactionType !== "sell")
 				) {
-					return res.status(400).json({ error: "Invalid transaction" });
+					return sendError(res, 400, "Invalid transaction");
 				}
 				if (body.transaction_date !== undefined) {
 					const parsedDate = new Date(body.transaction_date);
 					if (Number.isNaN(parsedDate.getTime())) {
-						return res.status(400).json({ error: "Invalid transaction" });
+						return sendError(res, 400, "Invalid transaction");
 					}
 					transactionDate = body.transaction_date;
 				}
@@ -1070,10 +1045,10 @@ export function createApp({
 						? pickUserEntry(userDoc, (u) => u.auth0Sub === identity.sub)
 						: null;
 					if (!entry) {
-						return res.status(404).json({ error: "User not found" });
+						return sendError(res, 404, "User not found");
 					}
 					if (Number(entry.user_id) !== userId) {
-						return res.status(403).json({ error: "Forbidden" });
+						return sendError(res, 403, "Forbidden");
 					}
 				}
 				const result = await UserDetails.updateOne(
@@ -1082,12 +1057,12 @@ export function createApp({
 					{ runValidators: true }
 				);
 				if (!result || result.matchedCount === 0) {
-					return res.status(404).json({ error: "User not found" });
+					return sendError(res, 404, "User not found");
 				}
 				return res.json({ message: "Transaction added successfully" });
 			} catch (error) {
 				logRouteError(req, "Error adding transaction", error);
-				return res.status(500).json({ error: "Internal Server Error" });
+				return sendError(res, 500, "Internal Server Error");
 			}
 		}
 	);
@@ -1104,12 +1079,10 @@ export function createApp({
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
 				if (!isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
-					return res.status(400).json({ message: "Missing required fields" });
+					return sendError(res, 400, "Missing required fields");
 				}
 				if (!encryptionKey) {
-					return res
-						.status(503)
-						.json({ message: "Key encryption is not configured" });
+					return sendError(res, 503, "Key encryption is not configured");
 				}
 				if (
 					email !== undefined &&
@@ -1118,7 +1091,7 @@ export function createApp({
 					identity.email &&
 					normalizedEmail !== normalizeEmail(identity.email)
 				) {
-					return res.status(403).json({ error: "Email mismatch" });
+					return sendError(res, 403, "Email mismatch");
 				}
 				const authorized = await authorizeAuthUser(
 					identity,
@@ -1128,14 +1101,14 @@ export function createApp({
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
 				if (authorized.status === 403) {
-					return res.status(403).json({ error: "Forbidden" });
+					return sendError(res, 403, "Forbidden");
 				}
 				if (authorized.status === 404) {
-					return res.status(404).json({ message: "User not found" });
+					return sendError(res, 404, "User not found");
 				}
 				const { entry } = authorized;
 				if (email && normalizeEmail(entry.email) !== normalizedEmail) {
-					return res.status(403).json({ error: "Email mismatch" });
+					return sendError(res, 403, "Email mismatch");
 				}
 				const aadId =
 					entry.user_id !== undefined && entry.user_id !== null
@@ -1164,7 +1137,7 @@ export function createApp({
 					{ runValidators: true }
 				);
 				if (!result || result.matchedCount === 0) {
-					return res.status(404).json({ message: "User not found" });
+					return sendError(res, 404, "User not found");
 				}
 				deleteDashboardSnapshot(identity.sub);
 				return res.json({
@@ -1173,19 +1146,17 @@ export function createApp({
 			}
 
 			if (!normalizedEmail || !isValidKeyValue(apiKey) || !isValidKeyValue(apiSecretKey)) {
-				return res.status(400).json({ message: "Missing required fields" });
+				return sendError(res, 400, "Missing required fields");
 			}
 			if (!encryptionKey) {
-				return res
-					.status(503)
-					.json({ message: "Key encryption is not configured" });
+				return sendError(res, 503, "Key encryption is not configured");
 			}
 			const userDoc = await UserDetails.findOne(
 				{ "user.email": normalizedEmail },
 				{ "user.user_id": 1, "user.email": 1 }
 			);
 			if (!userDoc) {
-				return res.status(404).json({ message: "User not found" });
+				return sendError(res, 404, "User not found");
 			}
 			const entry = pickUserEntry(
 				userDoc,
@@ -1218,14 +1189,14 @@ export function createApp({
 				{ runValidators: true }
 			);
 			if (!result || result.matchedCount === 0) {
-				return res.status(404).json({ message: "User not found" });
+				return sendError(res, 404, "User not found");
 			}
 			return res.json({
 				message: "API Key and Secret Key updated successfully",
 			});
 		} catch (error) {
 			logRouteError(req, "Error updating keys", error);
-			return res.status(500).json({ message: "Internal server error" });
+			return sendError(res, 500, "Internal server error");
 		}
 	});
 
@@ -1241,29 +1212,23 @@ export function createApp({
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
 				if (identity.email && !identity.emailVerified) {
-					return res
-						.status(403)
-						.json({ success: false, message: "Forbidden" });
+					return sendError(res, 403, "Forbidden");
 				}
 				const authorized = await authorizeAuthUser(identity, targetEmail);
 				if (authorized.status === 401) {
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
 				if (authorized.status === 403) {
-					return res
-						.status(403)
-						.json({ success: false, message: "Forbidden" });
+					return sendError(res, 403, "Forbidden");
 				}
 				if (authorized.status === 404) {
-					return res
-						.status(404)
-						.json({ success: false, message: "User not found" });
+					return sendError(res, 404, "User not found");
 				}
 				const decrypted = decryptKeysForEntry(authorized.entry);
 				return res.json({
 					success: true,
-					apiKey: decrypted.apiKey,
-					apiSecretKey: decrypted.apiSecretKey,
+					hasApiKey: Boolean(decrypted.apiKey),
+					hasApiSecretKey: Boolean(decrypted.apiSecretKey),
 				});
 			}
 			const user = await UserDetails.findOne(
@@ -1271,21 +1236,17 @@ export function createApp({
 				{ "user.user_id": 1, "user.apiKey": 1, "user.apiSecretKey": 1 }
 			);
 			if (!user || !user.user?.[0]) {
-				return res
-					.status(404)
-					.json({ success: false, message: "User not found" });
+				return sendError(res, 404, "User not found");
 			}
 			const decrypted = decryptKeysForEntry(user.user[0]);
 			return res.json({
 				success: true,
-				apiKey: decrypted.apiKey,
-				apiSecretKey: decrypted.apiSecretKey,
+				hasApiKey: Boolean(decrypted.apiKey),
+				hasApiSecretKey: Boolean(decrypted.apiSecretKey),
 			});
 		} catch (error) {
 			logRouteError(req, "Error fetching user keys", error);
-			return res
-				.status(500)
-				.json({ success: false, message: "Internal server error" });
+			return sendError(res, 500, "Internal server error");
 		}
 	});
 
@@ -1297,7 +1258,7 @@ export function createApp({
 		const authMode = cfg.authRequired || Boolean(identity);
 		try {
 			if (!Number.isFinite(modelId)) {
-				return res.status(400).json({ message: "Invalid model id" });
+				return sendError(res, 400, "Invalid model id");
 			}
 			if (authMode) {
 				if (!identity) {
@@ -1312,7 +1273,7 @@ export function createApp({
 					}
 				);
 				if (!model) {
-					return res.status(404).json({ message: "Model not found" });
+					return sendError(res, 404, "Model not found");
 				}
 				const userDoc = await UserDetails?.findOne(
 					{ "user.auth0Sub": identity.sub },
@@ -1367,51 +1328,20 @@ export function createApp({
 					}
 					return false;
 				});
-				return res.json(owns ? [{ apiKey: callerApiKey }] : []);
+				return res.json(owns ? [{ owned: true }] : []);
 			}
 			const model = await ModelDetails.findOne(
 				{ model_id: modelId },
-				{ "buyers.apiKey": 1 }
+				{ buyers: 1 }
 			);
 			if (!model) {
-				return res.status(404).json({ message: "Model not found" });
+				return sendError(res, 404, "Model not found");
 			}
-			const buyers = (model.buyers || [])
-				.map(({ apiKey }) => {
-					if (apiKey === undefined || apiKey === null) return { apiKey };
-					if (isEncrypted(apiKey)) {
-						try {
-							return {
-								apiKey: decryptSecret(apiKey, {
-									key: encryptionKey,
-									aad: `buyer:${modelId}:apiKey`,
-									allowLegacyPlaintext,
-								}),
-							};
-						} catch {
-							return { apiKey: undefined };
-						}
-					}
-					if (!allowLegacyPlaintext) {
-						try {
-							return {
-								apiKey: decryptSecret(apiKey, {
-									key: encryptionKey,
-									aad: `buyer:${modelId}:apiKey`,
-									allowLegacyPlaintext,
-								}),
-							};
-						} catch {
-							return { apiKey: undefined };
-						}
-					}
-					return { apiKey };
-				})
-				.filter((item) => item.apiKey !== undefined);
-			return res.json(buyers);
+			const buyers = Array.isArray(model.buyers) ? model.buyers : [];
+			return res.json(buyers.map(() => ({ owned: true })));
 		} catch (error) {
 			logRouteError(req, "Error fetching buyers", error);
-			return res.status(500).json({ message: "Internal server error" });
+			return sendError(res, 500, "Internal server error");
 		}
 	});
 
@@ -1636,7 +1566,7 @@ export function createApp({
 				return sendUnauthorized(res, null, 'Bearer realm="api"');
 			}
 			if (synced.status !== 200) {
-				return res.status(synced.status).json(synced.body);
+				return sendError(res, synced.status, synced.body.error);
 			}
 			const authFinishedAt = performance.now();
 			let keys = null;
@@ -1682,9 +1612,7 @@ export function createApp({
 			return res.json(payload);
 		} catch (error) {
 			logRouteError(req, "Error loading dashboard", error);
-			return res
-				.status(500)
-				.json({ error: "Internal Server Error" });
+			return sendError(res, 500, "Internal Server Error");
 		}
 	});
 
@@ -1698,9 +1626,7 @@ export function createApp({
 				}
 				const resolved = await resolveUserKeys(identity);
 				if (!resolved || !resolved.keys) {
-					return res
-						.status(409)
-						.json({ error: "Alpaca keys are required" });
+					return sendError(res, 409, "Alpaca keys are required");
 				}
 				const client = clientFactory({
 					keyId: resolved.keys.apiKey,
@@ -1716,34 +1642,32 @@ export function createApp({
 						requestId: req.requestId,
 						status: typeof status === "number" ? status : undefined,
 					});
-					return res
-						.status(502)
-						.json({ error: "Alpaca request failed" });
+					return sendError(res, 502, "Alpaca request failed");
 				}
 			}
 			if (!alpaca) {
-				return res
-					.status(503)
-					.json({ error: "Alpaca credentials are not configured" });
+				return sendError(res, 503, "Alpaca credentials are not configured");
 			}
 			try {
 				const data = await alpaca.getAccount();
 				return res.json(data);
 			} catch (error) {
 				logRouteError(req, "Error fetching data from Alpaca API", error);
-				return res.status(500).json({ error: "Internal Server Error" });
+				return sendError(res, 500, "Internal Server Error");
 			}
 		} catch (error) {
 			logRouteError(req, "Error fetching data from Alpaca API", error);
-			return res.status(500).json({ error: "Internal Server Error" });
+			return sendError(res, 500, "Internal Server Error");
 		}
 	});
 
 	app.get("/news", async (req, res) => {
 		if (!cfg.apcaKeyId || !cfg.apcaSecretKey) {
-			return res
-				.status(503)
-				.json({ message: "Alpaca data credentials are not configured" });
+			return sendError(
+				res,
+				503,
+				"Alpaca data credentials are not configured"
+			);
 		}
 		const cacheKey = "news";
 		const cacheHit = newsCache.has(cacheKey);
@@ -1778,17 +1702,19 @@ export function createApp({
 			return res.json(data);
 		} catch (error) {
 			if (error?.isUpstreamError) {
-				return res
-					.status(error.upstreamStatus)
-					.json({ message: "Upstream news request failed" });
+				return sendError(
+					res,
+					error.upstreamStatus,
+					"Upstream news request failed"
+				);
 			}
 			logRouteError(req, "Error fetching news", error);
-			return res.status(500).json({ message: "Server error" });
+			return sendError(res, 500, "Server error");
 		}
 	});
 
 	app.use((req, res) => {
-		res.status(404).json({ error: "Not Found" });
+		sendError(res, 404, "Not Found");
 	});
 
 	app.use(authErrorHandler);
@@ -1800,17 +1726,17 @@ export function createApp({
 				requestId: req.requestId,
 				status: 413,
 			});
-			return res.status(413).json({ error: "Payload Too Large" });
+			return sendError(res, 413, "Payload Too Large");
 		}
 		if (err?.type === "entity.parse.failed") {
 			log.warn("Invalid JSON body", {
 				requestId: req.requestId,
 				status: 400,
 			});
-			return res.status(400).json({ error: "Invalid JSON" });
+			return sendError(res, 400, "Invalid JSON");
 		}
 		logRouteError(req, "Unhandled error", err);
-		return res.status(500).json({ error: "Internal Server Error" });
+		return sendError(res, 500, "Internal Server Error");
 	});
 
 	return app;

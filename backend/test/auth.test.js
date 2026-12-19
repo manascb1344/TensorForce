@@ -2,7 +2,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { createApp } from "../app.js";
-import { getIdentity } from "../auth.js";
+import { createAuthMiddleware, getIdentity } from "../auth.js";
 import { encryptSecret, parseEncryptionKey } from "../crypto.js";
 import {
 	createJwksFixture,
@@ -65,10 +65,15 @@ test("valid RS256 token reaches an owner-protected route", async () => {
 	assert.equal(res.status, 200);
 	assert.deepEqual(res.body, {
 		success: true,
-		apiKey: "owner-key",
-		apiSecretKey: "owner-secret",
+		hasApiKey: true,
+		hasApiSecretKey: true,
 	});
 	assert.equal(res.headers["cache-control"], "no-store");
+	const serialized = JSON.stringify(res.body);
+	assert.equal(serialized.includes('"apiKey"'), false);
+	assert.equal(serialized.includes('"apiSecretKey"'), false);
+	assert.equal(serialized.includes("owner-key"), false);
+	assert.equal(serialized.includes("owner-secret"), false);
 });
 
 test("missing and invalid tokens are rejected with 401 Unauthorized", async () => {
@@ -185,8 +190,8 @@ test("production anonymous route is 401 and valid owner route is 200", async () 
 	assert.equal(owner.status, 200);
 	assert.deepEqual(owner.body, {
 		success: true,
-		apiKey: "owner-key",
-		apiSecretKey: "owner-secret",
+		hasApiKey: true,
+		hasApiSecretKey: true,
 	});
 });
 
@@ -200,7 +205,9 @@ test("non-production without AUTH_REQUIRED keeps legacy access but verifies prov
 	});
 	const legacy = await request(app).get("/api/keys/a@example.com");
 	assert.equal(legacy.status, 200);
-	assert.equal(legacy.body.apiKey, "owner-key");
+	assert.equal(legacy.body.hasApiKey, true);
+	assert.equal(legacy.body.hasApiSecretKey, true);
+	assert.equal("apiKey" in legacy.body, false);
 
 	const invalid = await request(app)
 		.get("/api/keys/a@example.com")
@@ -232,6 +239,130 @@ test("getIdentity only exposes email when the claim is present and flags verific
 	assert.equal(unverified.email, "a@example.com");
 	assert.equal(unverified.emailVerified, false);
 	assert.deepEqual(unverified.scopes, []);
+});
+
+test("getIdentity reads namespaced claims with standard fallback and trailing-slash tolerance", () => {
+	const namespace = "https://claims.example.com";
+	const namespacedPayload = {
+		sub: "auth0|1",
+		[`${namespace}/email`]: " Namespaced@Example.com ",
+		[`${namespace}/email_verified`]: false,
+	};
+	const noSlash = getIdentity({
+		auth: { payload: namespacedPayload },
+		auth0ClaimNamespace: namespace,
+	});
+	assert.equal(noSlash.email, "Namespaced@Example.com");
+	assert.equal(noSlash.emailVerified, false);
+
+	const withSlash = getIdentity({
+		auth: { payload: namespacedPayload },
+		auth0ClaimNamespace: `${namespace}/`,
+	});
+	assert.deepEqual(withSlash, noSlash);
+
+	const precedence = getIdentity({
+		auth: {
+			payload: {
+				sub: "auth0|1",
+				email: "standard@example.com",
+				email_verified: false,
+				[`${namespace}/email_verified`]: true,
+			},
+		},
+		auth0ClaimNamespace: namespace,
+	});
+	assert.equal(precedence.email, "standard@example.com");
+	assert.equal(precedence.emailVerified, true);
+
+	const fallback = getIdentity({
+		auth: {
+			payload: {
+				sub: "auth0|1",
+				email: "standard@example.com",
+				email_verified: false,
+			},
+		},
+		auth0ClaimNamespace: `${namespace}/`,
+	});
+	assert.equal(fallback.email, "standard@example.com");
+	assert.equal(fallback.emailVerified, false);
+});
+
+test("createAuthMiddleware stores the configured claim namespace on req", () => {
+	const middleware = createAuthMiddleware({
+		authRequired: false,
+		auth0ClaimNamespace: "https://claims.example.com/",
+	});
+	const req = { headers: {} };
+	let nextCalled = false;
+	const res = { setHeader() {}, status() { return { json() {} }; } };
+	middleware(req, res, () => {
+		nextCalled = true;
+	});
+	assert.equal(req.auth0ClaimNamespace, "https://claims.example.com");
+	assert.equal(nextCalled, true);
+});
+
+test("namespaced Auth0 claims authenticate and reject unverified claims", async () => {
+	const namespace = "https://claims.example.com";
+	const namespacedEmail = `${namespace}/email`;
+	const namespacedVerified = `${namespace}/email_verified`;
+	const { UserDetails } = createFakeStores({
+		users: [encryptedUserDoc()],
+	});
+	const app = createApp({
+		config: makeAuthConfig(fixture, {
+			auth0ClaimNamespace: `${namespace}/`,
+		}),
+		UserDetails,
+	});
+
+	const namespacedToken = fixture.token({
+		email: undefined,
+		email_verified: undefined,
+		[namespacedEmail]: "a@example.com",
+		[namespacedVerified]: true,
+	});
+	const allowed = await request(app)
+		.get("/api/keys/a@example.com")
+		.set("Authorization", `Bearer ${namespacedToken}`);
+	assert.equal(allowed.status, 200);
+	assert.deepEqual(allowed.body, {
+		success: true,
+		hasApiKey: true,
+		hasApiSecretKey: true,
+	});
+
+	const standardFallback = await request(app)
+		.get("/api/keys/a@example.com")
+		.set("Authorization", `Bearer ${fixture.token()}`);
+	assert.equal(standardFallback.status, 200);
+
+	const unverifiedToken = fixture.token({
+		email: "a@example.com",
+		email_verified: true,
+		[namespacedEmail]: "a@example.com",
+		[namespacedVerified]: false,
+	});
+	const unverified = await request(app)
+		.get("/api/keys/a@example.com")
+		.set("Authorization", `Bearer ${unverifiedToken}`);
+	assert.equal(unverified.status, 403);
+	assert.deepEqual(unverified.body, { error: "Forbidden" });
+
+	const namespacedOnlyUnverified = fixture.token({
+		email: undefined,
+		email_verified: undefined,
+		[namespacedEmail]: "a@example.com",
+		[namespacedVerified]: false,
+	});
+	const authRejected = await request(app)
+		.post("/api/authenticate")
+		.set("Authorization", `Bearer ${namespacedOnlyUnverified}`)
+		.send({});
+	assert.equal(authRejected.status, 403);
+	assert.deepEqual(authRejected.body, { error: "Email not verified" });
 });
 
 test("authentication identity rules enforce verified email, sub binding and email claims", async () => {

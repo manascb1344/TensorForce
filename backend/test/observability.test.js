@@ -55,6 +55,14 @@ test("getConfig provides safe defaults for partial env", () => {
 	assert.equal(config.shutdownTimeoutMs, 10000);
 	assert.equal(config.mongoServerSelectionTimeoutMs, 10000);
 	assert.equal(config.mongoMaxPoolSize, 10);
+	assert.equal(config.auth0ClaimNamespace, "");
+});
+
+test("getConfig trims AUTH0_CLAIM_NAMESPACE", () => {
+	const config = getConfig({
+		AUTH0_CLAIM_NAMESPACE: "  https://claims.example.com/  ",
+	});
+	assert.equal(config.auth0ClaimNamespace, "https://claims.example.com/");
 });
 
 test("request ids are propagated or generated and completion is logged", async () => {
@@ -195,10 +203,7 @@ test("GET /ready returns 200 only when both configured DBs are ready", async () 
 	const none = createApp({ config: baseConfig });
 	const noneRes = await request(none).get("/ready");
 	assert.equal(noneRes.status, 503);
-	assert.deepEqual(noneRes.body, {
-		status: "not ready",
-		databases: { customers: false, models: false },
-	});
+	assert.deepEqual(noneRes.body, { error: "Not ready" });
 
 	const noDb = createApp({
 		config: baseConfig,
@@ -207,10 +212,7 @@ test("GET /ready returns 200 only when both configured DBs are ready", async () 
 	});
 	const noDbRes = await request(noDb).get("/ready");
 	assert.equal(noDbRes.status, 503);
-	assert.deepEqual(noDbRes.body, {
-		status: "not ready",
-		databases: { customers: false, models: false },
-	});
+	assert.deepEqual(noDbRes.body, { error: "Not ready" });
 
 	const partiallyReady = createApp({
 		config: baseConfig,
@@ -219,10 +221,7 @@ test("GET /ready returns 200 only when both configured DBs are ready", async () 
 	});
 	const partialRes = await request(partiallyReady).get("/ready");
 	assert.equal(partialRes.status, 503);
-	assert.deepEqual(partialRes.body, {
-		status: "not ready",
-		databases: { customers: false, models: false },
-	});
+	assert.deepEqual(partialRes.body, { error: "Not ready" });
 
 	const ready = createApp({
 		config: baseConfig,
@@ -284,10 +283,7 @@ test("route errors are logged as sanitized errors with request id", async () => 
 		.get("/api/fetchModelDetails")
 		.set("X-Request-Id", "req-error-1");
 	assert.equal(res.status, 500);
-	assert.deepEqual(res.body, {
-		success: false,
-		message: "Internal server error",
-	});
+	assert.deepEqual(res.body, { error: "Internal server error" });
 	assert.equal(res.headers["x-request-id"], "req-error-1");
 	const output = raw();
 	assert.equal(output.includes("sentinel-error-api-key"), false);
@@ -314,7 +310,7 @@ test("news upstream failure logs sanitized error and returns 500", async () => {
 	});
 	const res = await request(app).get("/news");
 	assert.equal(res.status, 500);
-	assert.deepEqual(res.body, { message: "Server error" });
+	assert.deepEqual(res.body, { error: "Server error" });
 	assert.equal(raw().includes("sentinel-news-secret"), false);
 });
 
