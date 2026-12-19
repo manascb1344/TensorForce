@@ -1525,7 +1525,13 @@ export function createApp({
 					  )
 					: { error: missingKeysError },
 				client
-					? fetchAlpaca(() => client.getAccountActivities({}))
+					? fetchAlpaca(() =>
+							client.getAccountActivities({
+								activityTypes: "FILL",
+								pageSize: 5,
+								direction: "desc",
+							})
+					  )
 					: { error: missingKeysError },
 				sentimentPromise,
 			]);

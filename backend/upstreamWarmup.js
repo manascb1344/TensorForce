@@ -24,6 +24,10 @@ export function startUpstreamWarmup({
 			});
 		}
 		targets.push({
+			url: "https://paper-api.alpaca.markets/v2/account/activities?activity_types=FILL&page_size=5&direction=desc",
+			init: { headers: paperHeaders },
+		});
+		targets.push({
 			url: "https://data.alpaca.markets/v2/stocks/SPY/bars/latest?feed=iex",
 			init: { headers: paperHeaders },
 		});
