@@ -1443,7 +1443,7 @@ export function createApp({
 	const DASHBOARD_FRESH_MS = 15000;
 	const DASHBOARD_STALE_MS = 30000;
 	const DASHBOARD_REFRESH_MS = 5000;
-	const DASHBOARD_IDLE_MS = 5 * 60 * 1000;
+	const DASHBOARD_IDLE_MS = 24 * 60 * 60 * 1000;
 	const dashboardSnapshots = new Map();
 
 	const clearDashboardTimer = (snapshot) => {
