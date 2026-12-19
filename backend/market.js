@@ -1,6 +1,7 @@
 import express from "express";
 import Sentiment from "sentiment";
 import { createCache } from "./src/utils/cache.js";
+import { pooledFetch } from "./http.js";
 
 const SYMBOL_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/;
 const QUERY_MAX_LENGTH = 64;
@@ -193,21 +194,105 @@ export const scoreSentimentArticles = (
 	return Math.round((total / counted) * 1e6) / 1e6;
 };
 
+export function createSentimentService({
+	config = {},
+	fetchImpl = pooledFetch,
+	logger,
+} = {}) {
+	const log =
+		logger && typeof logger.warn === "function" ? logger : { warn() {} };
+	const finnhubApiKey = String(config.finnhubApiKey || "").trim();
+	const sentimentAnalyzer = new Sentiment();
+	const sentimentCache = createCache({
+		ttlMs: SENTIMENT_CACHE_TTL_MS,
+		maxEntries: SENTIMENT_CACHE_MAX_ENTRIES,
+	});
+	const timeoutMs = () => {
+		const configured = Number(config.upstreamTimeoutMs);
+		return Number.isFinite(configured) && configured > 0
+			? configured
+			: DEFAULT_TIMEOUT_MS;
+	};
+
+	const getSentiment = async (symbol) => {
+		if (!finnhubApiKey) {
+			const error = new Error("Finnhub is not configured");
+			error.statusCode = 503;
+			error.publicMessage = "Finnhub is not configured";
+			throw error;
+		}
+		try {
+			return await sentimentCache.getOrLoad(symbol, async () => {
+				const { from, to } = sentimentWindow();
+				const params = new URLSearchParams({ symbol, from, to });
+				const response = await fetchImpl(
+					`${FINNHUB_BASE_URL}/company-news?${params.toString()}`,
+					{
+						method: "GET",
+						headers: { "X-Finnhub-Token": finnhubApiKey },
+						signal: AbortSignal.timeout(timeoutMs()),
+					}
+				);
+				if (!response || !response.ok) {
+					const error = new Error("Sentiment upstream failed");
+					error.upstreamStatus = response?.status;
+					throw error;
+				}
+				let articles;
+				try {
+					articles = await response.json();
+				} catch {
+					throw new Error("Sentiment upstream malformed");
+				}
+				const computed = scoreSentimentArticles(
+					articles,
+					sentimentAnalyzer
+				);
+				if (computed === null) {
+					throw new Error("No sentiment data");
+				}
+				return computed;
+			});
+		} catch (error) {
+			if (error?.statusCode) throw error;
+			const status = error?.upstreamStatus;
+			if (status === 429) {
+				const rateError = new Error("Upstream rate limit");
+				rateError.statusCode = 429;
+				rateError.upstreamStatus = status;
+				rateError.publicMessage = "Upstream rate limit";
+				throw rateError;
+			}
+			log.warn("Finnhub request failed", {
+				provider: "Finnhub",
+				status: typeof status === "number" ? status : undefined,
+			});
+			const wrapped = new Error("Sentiment request failed");
+			wrapped.statusCode = 502;
+			wrapped.upstreamStatus =
+				typeof status === "number" ? status : undefined;
+			wrapped.publicMessage = "Sentiment request failed";
+			throw wrapped;
+		}
+	};
+
+	return { getSentiment };
+}
+
 export function createMarketRouter({
 	config = {},
-	fetchImpl = fetch,
+	fetchImpl = pooledFetch,
 	logger,
+	sentimentService,
 } = {}) {
 	const router = express.Router();
 	const log =
 		logger && typeof logger.warn === "function" ? logger : { warn() {} };
 	const finnhubApiKey = String(config.finnhubApiKey || "").trim();
 	const fmpApiKey = String(config.fmpApiKey || "").trim();
-	const sentimentAnalyzer = new Sentiment();
-	const sentimentCache = createCache({
-		ttlMs: SENTIMENT_CACHE_TTL_MS,
-		maxEntries: SENTIMENT_CACHE_MAX_ENTRIES,
-	});
+	const sentiment =
+		sentimentService ||
+		createSentimentService({ config, fetchImpl, logger: log });
 
 	const timeoutMs = () => {
 		const configured = Number(config.upstreamTimeoutMs);
@@ -402,55 +487,27 @@ export function createMarketRouter({
 		if (!symbol) return res.status(400).json({ error: "Invalid symbol" });
 		if (!requireFinnhub(res)) return undefined;
 		try {
-			const score = await sentimentCache.getOrLoad(symbol, async () => {
-				const { from, to } = sentimentWindow();
-				const params = new URLSearchParams({ symbol, from, to });
-				const response = await fetchImpl(
-					`${FINNHUB_BASE_URL}/company-news?${params.toString()}`,
-					{
-						method: "GET",
-						headers: { "X-Finnhub-Token": finnhubApiKey },
-						signal: AbortSignal.timeout(timeoutMs()),
-					}
-				);
-				if (!response || !response.ok) {
-					const error = new Error("Sentiment upstream failed");
-					error.upstreamStatus = response?.status;
-					throw error;
-				}
-				let articles;
-				try {
-					articles = await response.json();
-				} catch {
-					throw new Error("Sentiment upstream malformed");
-				}
-				const computed = scoreSentimentArticles(
-					articles,
-					sentimentAnalyzer
-				);
-				if (computed === null) {
-					throw new Error("No sentiment data");
-				}
-				return computed;
-			});
+			const score = await sentiment.getSentiment(symbol);
 			return res.json({ symbol, score });
 		} catch (error) {
-			const status = error?.upstreamStatus;
-			if (status === 429) {
+			const statusCode = Number(error?.statusCode) || 502;
+			if (statusCode === 429) {
 				log.warn("Finnhub rate limited", {
 					requestId: req.requestId,
-					status,
+					status: 429,
 				});
-				return res.status(429).json({ error: "Upstream rate limit" });
+			} else if (statusCode >= 500) {
+				logFailure(
+					req,
+					"Finnhub",
+					typeof error?.upstreamStatus === "number"
+						? error.upstreamStatus
+						: undefined
+				);
 			}
-			logFailure(
-				req,
-				"Finnhub",
-				typeof status === "number" ? status : undefined
-			);
-			return res
-				.status(502)
-				.json({ error: "Sentiment request failed" });
+			return res.status(statusCode).json({
+				error: error?.publicMessage || "Sentiment request failed",
+			});
 		}
 	});
 

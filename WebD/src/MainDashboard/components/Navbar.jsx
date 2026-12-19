@@ -101,16 +101,7 @@ const Navbar = () => {
 						aria-hidden="true"
 						className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-raised text-xs font-medium text-fg"
 					>
-						{user?.picture ? (
-							<img
-								src={user.picture}
-								alt=""
-								referrerPolicy="no-referrer"
-								className="h-full w-full object-cover"
-							/>
-						) : (
-							initials
-						)}
+						{initials}
 					</span>
 					<span className="hidden max-w-[160px] truncate text-sm md:block">
 						{displayName}

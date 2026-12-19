@@ -645,6 +645,13 @@ export function authenticate(userData, options) {
 	);
 }
 
+export function getDashboard(payload = {}, options) {
+	return backendRequest(
+		"/api/dashboard",
+		jsonRequestInit("POST", payload, options)
+	);
+}
+
 export function getNews(options) {
 	return backendRequest("/news", toRequestInit(options));
 }

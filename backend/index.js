@@ -12,6 +12,9 @@ loadEnv({ path: rootEnvPath });
 const { getConfig, validateConfig } = await import("./config.js");
 const { connectDatabases } = await import("./db.js");
 const { createApp } = await import("./app.js");
+const { configureHttpAgents, pooledFetch } = await import("./http.js");
+const { startUpstreamWarmup } = await import("./upstreamWarmup.js");
+configureHttpAgents();
 const { createLogger } = await import("./src/utils/logger.js");
 const { createMetrics } = await import("./src/utils/metrics.js");
 const { createShutdown } = await import("./src/utils/shutdown.js");
@@ -24,13 +27,22 @@ const logger = createLogger({
 });
 const metrics = createMetrics();
 const { UserDetails, ModelDetails, close } = connectDatabases(config);
-const app = createApp({ config, UserDetails, ModelDetails, logger, metrics });
+const app = createApp({
+	config,
+	UserDetails,
+	ModelDetails,
+	logger,
+	metrics,
+	fetchImpl: pooledFetch,
+});
 
 const server = app.listen(config.port, () => {
 	logger.info(`App is Running on http://localhost:${config.port}`, {
 		port: config.port,
 	});
 });
+
+startUpstreamWarmup({ config, fetchImpl: pooledFetch, logger });
 
 server.on("error", (error) => {
 	logger.error("Server error", { error });

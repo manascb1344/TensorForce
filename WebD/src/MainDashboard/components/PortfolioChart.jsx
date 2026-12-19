@@ -1,16 +1,8 @@
 import React from "react";
-import { useApi } from "../../hooks/useApi";
-import * as api from "../../lib/api";
 import { date as formatDate } from "../../lib/format";
 import { LineChart, StateMessage } from "../../components/ui";
 
-const PortfolioChart = () => {
-	const historyApi = useApi(
-		(signal) => api.getPortfolioHistory({ period: "1M", timeframe: "1D" }, signal),
-		[]
-	);
-
-	const history = historyApi.data;
+const PortfolioChart = ({ data: history, loading, error, onRetry }) => {
 	const timestamps = Array.isArray(history?.timestamp) ? history.timestamp : [];
 	const equity = Array.isArray(history?.equity) ? history.equity : [];
 
@@ -27,14 +19,14 @@ const PortfolioChart = () => {
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
 			<h2 className="text-lg font-semibold text-fg">Portfolio</h2>
-			{historyApi.loading ? (
+			{loading ? (
 				<StateMessage state="loading" title="Loading portfolio history" />
-			) : historyApi.error ? (
+			) : error ? (
 				<StateMessage
 					state="error"
 					title="Could not load portfolio history"
-					message={historyApi.error.message}
-					onRetry={historyApi.retry}
+					message={error.message}
+					onRetry={onRetry}
 				/>
 			) : data.length === 0 ? (
 				<StateMessage

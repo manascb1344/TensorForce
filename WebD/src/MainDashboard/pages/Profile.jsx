@@ -127,21 +127,12 @@ const Profile = () => {
       />
 
       <Card className="flex flex-wrap items-center gap-4 p-5">
-        {user?.picture ? (
-          <img
-            src={user.picture}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-14 w-14 rounded-full border border-line object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-raised text-base font-medium text-secondary"
-          >
-            {initials}
-          </span>
-        )}
+        <span
+          aria-hidden="true"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-raised text-base font-medium text-secondary"
+        >
+          {initials}
+        </span>
         <div className="min-w-0">
           <p className="truncate text-base font-semibold text-fg">
             {user?.name ?? "Not signed in"}

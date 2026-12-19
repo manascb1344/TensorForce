@@ -40,16 +40,16 @@ const AvatarMenu = ({ onNavigate }) => {
         onClick={() => setOpen((value) => !value)}
         className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card text-secondary transition-colors hover:text-fg"
       >
-        {user?.picture ? (
-          <img
-            src={user.picture}
-            referrerPolicy="no-referrer"
-            alt=""
-            className="h-7 w-7 rounded-full object-cover"
-          />
-        ) : (
-          <LuUserRound size={18} aria-hidden="true" />
-        )}
+        <span aria-hidden="true" className="text-sm font-medium">
+          {user?.name
+            ? user.name
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0].toUpperCase())
+                .join("")
+            : <LuUserRound size={18} aria-hidden="true" />}
+        </span>
       </button>
       {open && (
         <div

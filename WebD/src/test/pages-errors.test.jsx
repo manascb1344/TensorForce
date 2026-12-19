@@ -7,6 +7,10 @@ vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+vi.mock("@auth0/auth0-react", () => ({
+	useAuth0: () => ({ user: { name: "Maya Kulkarni", email: "maya@example.com" } }),
+}));
+
 vi.mock("@emailjs/browser", () => ({
 	default: {
 		sendForm: vi.fn().mockResolvedValue({ status: 200 }),
@@ -19,6 +23,7 @@ vi.mock("../lib/api", async (importOriginal) => {
 		...actual,
 		getAccount: vi.fn(),
 		getClock: vi.fn(),
+		getDashboard: vi.fn(),
 		getSentiment: vi.fn(),
 		getLatestBar: vi.fn(),
 		submitOrder: vi.fn(),
@@ -66,6 +71,25 @@ function fillContributeForm() {
 describe("page error matrix", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		api.getDashboard.mockResolvedValue({
+			success: true,
+			account: {
+				account_number: "PA123",
+				equity: "1000",
+				last_equity: "950",
+				buying_power: "500",
+				cash: "250",
+			},
+			clock: { is_open: true },
+			portfolioHistory: {
+				timestamp: [],
+				equity: [],
+				profit_loss: [],
+			},
+			activities: [],
+			sentiment: 0.68,
+			errors: {},
+		});
 		api.getAccount.mockResolvedValue({
 			account_number: "PA123",
 			equity: "1000",
@@ -95,15 +119,32 @@ describe("page error matrix", () => {
 	});
 
 	it("Dashboard shows clock and sentiment errors instead of guessed states", async () => {
-		api.getClock.mockRejectedValue(
-			new ApiError({ status: 502, message: "Clock service failed" })
-		);
-		api.getSentiment.mockRejectedValue(
-			new ApiError({ status: 502, message: "Sentiment service failed" })
-		);
+		api.getDashboard.mockResolvedValue({
+			success: true,
+			account: {
+				account_number: "PA123",
+				equity: "1000",
+				last_equity: "950",
+				buying_power: "500",
+				cash: "250",
+			},
+			clock: null,
+			portfolioHistory: {
+				timestamp: [],
+				equity: [],
+				profit_loss: [],
+			},
+			activities: [],
+			sentiment: null,
+			errors: {
+				clock: "Clock service failed",
+				sentiment: "Sentiment service failed",
+			},
+		});
 		renderWithRouter(<Dashboard />);
 
 		expect(await screen.findByText(/Market status unavailable/i)).toBeTruthy();
+		expect(screen.getByText(/Clock service failed/i)).toBeTruthy();
 		expect(screen.queryByText(/^Closed$/i)).toBeNull();
 		expect(await screen.findByText("Sentiment service failed")).toBeTruthy();
 	});

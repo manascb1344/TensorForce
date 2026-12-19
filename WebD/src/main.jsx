@@ -22,6 +22,8 @@ const AppWrapper = () => (
 		<Auth0Provider
 			domain={auth0Domain}
 			clientId={auth0ClientId}
+			cacheLocation="localstorage"
+			useRefreshTokens
 			authorizationParams={buildAuth0AuthorizationParams(
 				window.location.origin
 			)}

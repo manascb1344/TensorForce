@@ -1,4 +1,5 @@
 import React from "react";
+import { useAuth0 } from "@auth0/auth0-react";
 import { useApi } from "../../hooks/useApi";
 import * as api from "../../lib/api";
 import { currency, signed } from "../../lib/format";
@@ -68,14 +69,33 @@ const AccountStats = ({ account }) => {
 };
 
 const Dashboard = () => {
-	const accountApi = useApi(api.getAccount, []);
-	const clockApi = useApi(api.getClock, []);
-	const sentimentApi = useApi(
-		(signal) => api.getSentiment("SPY", signal),
-		[]
+	const { user } = useAuth0();
+	const dashboardApi = useApi(
+		(signal) =>
+			api.getDashboard({ username: user?.name }, signal),
+		[user?.name]
 	);
 
-	const sentiment = normalizeSentiment(sentimentApi.data);
+	const payload = dashboardApi.data || {};
+	const errors = payload.errors || {};
+	const fatalError = dashboardApi.error;
+	const loading = dashboardApi.loading;
+	const retry = dashboardApi.retry;
+
+	const account = payload.account;
+	const clock = payload.clock;
+	const history = payload.portfolioHistory;
+	const activities = payload.activities;
+	const sentiment = normalizeSentiment(payload.sentiment);
+
+	const accountError = fatalError || (errors.account ? new Error(errors.account) : null);
+	const clockError = fatalError || (errors.clock ? new Error(errors.clock) : null);
+	const historyError =
+		fatalError || (errors.portfolioHistory ? new Error(errors.portfolioHistory) : null);
+	const activitiesError =
+		fatalError || (errors.activities ? new Error(errors.activities) : null);
+	const sentimentError =
+		fatalError || (errors.sentiment ? new Error(errors.sentiment) : null);
 
 	return (
 		<div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10">
@@ -83,21 +103,21 @@ const Dashboard = () => {
 				title="Dashboard"
 				description="Portfolio overview, market status and quick paper trading."
 				actions={
-					clockApi.loading ? (
+					loading ? (
 						<span
 							aria-hidden="true"
 							className="inline-block h-4 w-24 animate-pulse rounded bg-raised"
 						/>
-					) : clockApi.error ? (
+					) : clockError ? (
 						<span role="alert" className="text-sm text-negative">
 							Market status unavailable
-							{clockApi.error.message
-								? `: ${clockApi.error.message}`
+							{clockError.message
+								? `: ${clockError.message}`
 								: ""}
 						</span>
-					) : typeof clockApi.data?.is_open === "boolean" ? (
+					) : typeof clock?.is_open === "boolean" ? (
 						<StatusBadge
-							status={clockApi.data.is_open ? "open" : "closed"}
+							status={clock.is_open ? "open" : "closed"}
 						/>
 					) : (
 						<span className="text-sm text-muted">
@@ -107,14 +127,14 @@ const Dashboard = () => {
 				}
 			/>
 
-			{accountApi.error ? (
+			{accountError ? (
 				<StateMessage
 					state="error"
 					title="Could not load account"
-					message={accountApi.error.message}
-					onRetry={accountApi.retry}
+					message={accountError.message}
+					onRetry={retry}
 				/>
-			) : accountApi.loading ? (
+			) : loading ? (
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 					{[0, 1, 2, 3].map((i) => (
 						<div
@@ -125,12 +145,17 @@ const Dashboard = () => {
 					))}
 				</div>
 			) : (
-				<AccountStats account={accountApi.data} />
+				<AccountStats account={account} />
 			)}
 
 			<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-3">
 				<Card className="xl:col-span-2 p-4">
-					<PortfolioChart />
+					<PortfolioChart
+						data={history}
+						loading={loading}
+						error={historyError}
+						onRetry={retry}
+					/>
 				</Card>
 				<div className="min-w-0">
 					<QuickTrade />
@@ -139,20 +164,25 @@ const Dashboard = () => {
 
 			<div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-3">
 				<div className="min-w-0 lg:col-span-2">
-					<RecentTrnx />
+					<RecentTrnx
+						data={activities}
+						loading={loading}
+						error={activitiesError}
+						onRetry={retry}
+					/>
 				</div>
 				<Card className="min-w-0 p-4">
-					{sentimentApi.error ? (
+					{sentimentError ? (
 						<StateMessage
 							state="error"
 							title="Sentiment unavailable"
 							message={
-								sentimentApi.error.message ||
+								sentimentError.message ||
 								"Could not load market sentiment."
 							}
-							onRetry={sentimentApi.retry}
+							onRetry={retry}
 						/>
-					) : sentimentApi.loading ? (
+					) : loading ? (
 						<StateMessage state="loading" title="Loading sentiment" />
 					) : sentiment === null ? (
 						<StateMessage

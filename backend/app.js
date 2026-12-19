@@ -18,7 +18,8 @@ import {
 	isEncrypted,
 } from "./crypto.js";
 import { createAlpacaRouter } from "./alpaca.js";
-import { createMarketRouter } from "./market.js";
+import { createMarketRouter, createSentimentService } from "./market.js";
+import { pooledFetch } from "./http.js";
 import { createLogger } from "./src/utils/logger.js";
 import { createMetrics } from "./src/utils/metrics.js";
 import { createCache } from "./src/utils/cache.js";
@@ -131,7 +132,7 @@ export function createApp({
 	config = getConfig(),
 	UserDetails = null,
 	ModelDetails = null,
-	fetchImpl = fetch,
+	fetchImpl = pooledFetch,
 	logger,
 	metrics,
 	cache,
@@ -231,6 +232,7 @@ export function createApp({
 		...(corsOrigins.length ? { origin: corsOrigins } : {}),
 		allowedHeaders: ["Content-Type", "Authorization"],
 		exposedHeaders: ["X-Request-Id", "X-Cache"],
+		maxAge: 86400,
 	};
 	app.use(cors(corsOptions));
 	app.use(express.json({ limit: cfg.bodyLimit }));
@@ -360,6 +362,133 @@ export function createApp({
 			return { status: 403 };
 		}
 		return { status: 200, doc, entry };
+	};
+
+	const syncAuth0Identity = async (identity, body = {}) => {
+		if (!identity) {
+			return { status: 401, body: { error: "Unauthorized" } };
+		}
+		const normalizedBodyEmail = normalizeEmail(body.email);
+		if (
+			body.email &&
+			identity.email &&
+			normalizedBodyEmail !== normalizeEmail(identity.email)
+		) {
+			return { status: 403, body: { error: "Email mismatch" } };
+		}
+		if (identity.email && !identity.emailVerified) {
+			return { status: 403, body: { error: "Email not verified" } };
+		}
+		const bySub = await UserDetails.findOne(
+			{ "user.auth0Sub": identity.sub },
+			KEY_PROJECTION
+		);
+		if (bySub) {
+			const entry = pickUserEntry(
+				bySub,
+				(u) => u.auth0Sub === identity.sub
+			);
+			const storedEmail = normalizeEmail(entry?.email);
+			if (body.email && normalizedBodyEmail !== storedEmail) {
+				return { status: 403, body: { error: "Email mismatch" } };
+			}
+			if (
+				identity.email &&
+				identity.emailVerified &&
+				storedEmail &&
+				normalizeEmail(identity.email) !== storedEmail
+			) {
+				return { status: 403, body: { error: "Email mismatch" } };
+			}
+			return {
+				status: 200,
+				body: { success: true, message: "Authentication Successful" },
+				entry,
+				doc: bySub,
+			};
+		}
+		if (!identity.email) {
+			return { status: 400, body: { error: "Email claim required" } };
+		}
+		if (!identity.emailVerified) {
+			return { status: 403, body: { error: "Email not verified" } };
+		}
+		const tokenEmail = normalizeEmail(identity.email);
+		if (normalizedBodyEmail && normalizedBodyEmail !== tokenEmail) {
+			return { status: 403, body: { error: "Email mismatch" } };
+		}
+		const byEmail = await UserDetails.findOne(
+			{ "user.email": tokenEmail },
+			KEY_PROJECTION
+		);
+		if (byEmail) {
+			const entry = pickUserEntry(
+				byEmail,
+				(u) => normalizeEmail(u.email) === tokenEmail
+			);
+			if (entry?.auth0Sub && entry.auth0Sub !== identity.sub) {
+				return {
+					status: 409,
+					body: {
+						error: "Account already linked to another identity",
+					},
+				};
+			}
+			if (!entry?.auth0Sub) {
+				const linkResult = await UserDetails.updateOne(
+					{ _id: byEmail._id, "user.email": tokenEmail },
+					{ $set: { "user.$.auth0Sub": identity.sub } },
+					{ runValidators: true }
+				);
+				if (!linkResult || linkResult.matchedCount === 0) {
+					return { status: 404, body: { error: "User not found" } };
+				}
+			}
+			return {
+				status: 200,
+				body: { success: true, message: "Authentication Successful" },
+				entry: entry
+					? { ...entry, auth0Sub: identity.sub }
+					: entry,
+				doc: byEmail,
+			};
+		}
+		try {
+			await generateUserIdAndSaveUser(UserDetails, {
+				username: body.username,
+				email: tokenEmail,
+				auth0Sub: identity.sub,
+			});
+		} catch (error) {
+			if (error?.code === 11000) {
+				const raced = await UserDetails.findOne(
+					{ "user.auth0Sub": identity.sub },
+					KEY_PROJECTION
+				);
+				if (raced) {
+					const entry = pickUserEntry(
+						raced,
+						(u) => u.auth0Sub === identity.sub
+					);
+					return {
+						status: 200,
+						body: {
+							success: true,
+							message: "Authentication Successful",
+						},
+						entry,
+						doc: raced,
+					};
+				}
+			}
+			throw error;
+		}
+		return {
+			status: 200,
+			body: { success: true, message: "Authentication Successful" },
+			entry: null,
+			doc: null,
+		};
 	};
 
 	app.get("/health", (req, res) => {
@@ -520,109 +649,11 @@ export function createApp({
 		const normalizedBodyEmail = normalizeEmail(body.email);
 		try {
 			if (authMode) {
-				if (!identity) {
+				const synced = await syncAuth0Identity(identity, body);
+				if (synced.status === 401) {
 					return sendUnauthorized(res, null, 'Bearer realm="api"');
 				}
-				if (
-					body.email &&
-					identity.email &&
-					normalizedBodyEmail !== normalizeEmail(identity.email)
-				) {
-					return res.status(403).json({ error: "Email mismatch" });
-				}
-				if (identity.email && !identity.emailVerified) {
-					return res.status(403).json({ error: "Email not verified" });
-				}
-				const bySub = await UserDetails.findOne(
-					{ "user.auth0Sub": identity.sub },
-					{ _id: 1, "user.email": 1, "user.auth0Sub": 1 }
-				);
-				if (bySub) {
-					const entry = pickUserEntry(
-						bySub,
-						(u) => u.auth0Sub === identity.sub
-					);
-					const storedEmail = normalizeEmail(entry?.email);
-					if (body.email && normalizedBodyEmail !== storedEmail) {
-						return res.status(403).json({ error: "Email mismatch" });
-					}
-					if (
-						identity.email &&
-						identity.emailVerified &&
-						storedEmail &&
-						normalizeEmail(identity.email) !== storedEmail
-					) {
-						return res.status(403).json({ error: "Email mismatch" });
-					}
-					return res.json({
-						success: true,
-						message: "Authentication Successful",
-					});
-				}
-				if (!identity.email) {
-					return res.status(400).json({ error: "Email claim required" });
-				}
-				if (!identity.emailVerified) {
-					return res.status(403).json({ error: "Email not verified" });
-				}
-				const tokenEmail = normalizeEmail(identity.email);
-				if (normalizedBodyEmail && normalizedBodyEmail !== tokenEmail) {
-					return res.status(403).json({ error: "Email mismatch" });
-				}
-				const byEmail = await UserDetails.findOne(
-					{ "user.email": tokenEmail },
-					{ _id: 1, "user.email": 1, "user.auth0Sub": 1 }
-				);
-				if (byEmail) {
-					const entry = pickUserEntry(
-						byEmail,
-						(u) => normalizeEmail(u.email) === tokenEmail
-					);
-					if (entry?.auth0Sub && entry.auth0Sub !== identity.sub) {
-						return res
-							.status(409)
-							.json({ error: "Account already linked to another identity" });
-					}
-					if (!entry?.auth0Sub) {
-						const linkResult = await UserDetails.updateOne(
-							{ _id: byEmail._id, "user.email": tokenEmail },
-							{ $set: { "user.$.auth0Sub": identity.sub } },
-							{ runValidators: true }
-						);
-						if (!linkResult || linkResult.matchedCount === 0) {
-							return res.status(404).json({ error: "User not found" });
-						}
-					}
-					return res.json({
-						success: true,
-						message: "Authentication Successful",
-					});
-				}
-				try {
-					await generateUserIdAndSaveUser(UserDetails, {
-						username: body.username,
-						email: tokenEmail,
-						auth0Sub: identity.sub,
-					});
-				} catch (error) {
-					if (error?.code === 11000) {
-						const raced = await UserDetails.findOne(
-							{ "user.auth0Sub": identity.sub },
-							{ _id: 1 }
-						);
-						if (raced) {
-							return res.json({
-								success: true,
-								message: "Authentication Successful",
-							});
-						}
-					}
-					throw error;
-				}
-				return res.json({
-					success: true,
-					message: "Authentication Successful",
-				});
+				return res.status(synced.status).json(synced.body);
 			}
 
 			const email = normalizedBodyEmail;
@@ -1392,12 +1423,140 @@ export function createApp({
 	});
 	app.use("/api/alpaca", requireAuth, alpacaRouter);
 
-	const marketRouter = createMarketRouter({
+	const sentimentService = createSentimentService({
 		config: cfg,
 		fetchImpl,
 		logger: log,
 	});
+	const marketRouter = createMarketRouter({
+		config: cfg,
+		fetchImpl,
+		logger: log,
+		sentimentService,
+	});
 	app.use("/api/market", requireAuth, marketRouter);
+
+	app.post("/api/dashboard", requireAuth, async (req, res) => {
+		if (!UserDetails) return dbUnavailable(res, "Customers");
+		const identity = getIdentity(req);
+		const authMode = cfg.authRequired || Boolean(identity);
+		if (!authMode || !identity) {
+			return sendUnauthorized(res, null, 'Bearer realm="api"');
+		}
+		const body =
+			req.body && typeof req.body === "object" && !Array.isArray(req.body)
+				? req.body
+				: {};
+		try {
+			const synced = await syncAuth0Identity(identity, body);
+			if (synced.status === 401) {
+				return sendUnauthorized(res, null, 'Bearer realm="api"');
+			}
+			if (synced.status !== 200) {
+				return res.status(synced.status).json(synced.body);
+			}
+			let keys = null;
+			if (synced.entry?.apiKey && synced.entry?.apiSecretKey) {
+				try {
+					const decrypted = decryptKeysForEntry(synced.entry);
+					if (decrypted.apiKey && decrypted.apiSecretKey) {
+						keys = decrypted;
+					}
+				} catch {
+					log.warn("Alpaca key decryption failed", {
+						requestId: req.requestId,
+					});
+				}
+			}
+			const missingKeysError = "Alpaca keys are required";
+			const client = keys
+				? clientFactory({
+						keyId: keys.apiKey,
+						secretKey: keys.apiSecretKey,
+						paper: cfg.alpacaPaper !== false,
+				  })
+				: null;
+			const fetchAlpaca = (loader) =>
+				Promise.resolve()
+					.then(loader)
+					.then((data) => ({ data }))
+					.catch((error) => {
+						const status =
+							error?.response?.status ?? error?.status;
+						log.warn("Alpaca request failed", {
+							requestId: req.requestId,
+							status:
+								typeof status === "number"
+									? status
+									: undefined,
+						});
+						return { error: "Alpaca request failed" };
+					});
+			const sentimentPromise = sentimentService
+				.getSentiment("SPY")
+				.then((score) => ({ score }))
+				.catch((error) => ({
+					error:
+						error?.publicMessage ||
+						error?.message ||
+						"Sentiment request failed",
+				}));
+			const [
+				accountResult,
+				clockResult,
+				historyResult,
+				activitiesResult,
+				sentimentResult,
+			] = await Promise.all([
+				client
+					? fetchAlpaca(() => client.getAccount())
+					: { error: missingKeysError },
+				client
+					? fetchAlpaca(() => client.getClock())
+					: { error: missingKeysError },
+				client
+					? fetchAlpaca(() =>
+							client.getPortfolioHistory({
+								period: "1M",
+								timeframe: "1D",
+							})
+					  )
+					: { error: missingKeysError },
+				client
+					? fetchAlpaca(() => client.getAccountActivities({}))
+					: { error: missingKeysError },
+				sentimentPromise,
+			]);
+			const errors = {};
+			if (accountResult.error) errors.account = accountResult.error;
+			if (clockResult.error) errors.clock = clockResult.error;
+			if (historyResult.error)
+				errors.portfolioHistory = historyResult.error;
+			if (activitiesResult.error)
+				errors.activities = activitiesResult.error;
+			if (sentimentResult.error)
+				errors.sentiment = sentimentResult.error;
+			return res.json({
+				success: true,
+				account: accountResult.data ?? null,
+				clock: clockResult.data ?? null,
+				portfolioHistory: historyResult.data ?? null,
+				activities: Array.isArray(activitiesResult.data)
+					? activitiesResult.data
+					: activitiesResult.data ?? null,
+				sentiment:
+					typeof sentimentResult.score === "number"
+						? sentimentResult.score
+						: null,
+				errors,
+			});
+		} catch (error) {
+			logRouteError(req, "Error loading dashboard", error);
+			return res
+				.status(500)
+				.json({ error: "Internal Server Error" });
+		}
+	});
 
 	app.get("/fetchAlpacaData", requireAuth, async (req, res) => {
 		const identity = getIdentity(req);

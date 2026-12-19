@@ -1,5 +1,6 @@
 import express from "express";
 import { getIdentity, sendUnauthorized } from "./auth.js";
+import { pooledFetch } from "./http.js";
 
 const SYMBOL_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/;
 const ORDER_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
@@ -44,7 +45,7 @@ export function createAlpacaRouter({
 	config = {},
 	resolveUserKeys,
 	alpacaFactory,
-	fetchImpl = fetch,
+	fetchImpl = pooledFetch,
 	logger,
 } = {}) {
 	const router = express.Router();

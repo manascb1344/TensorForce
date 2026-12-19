@@ -1,15 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { useApi } from "../../hooks/useApi";
-import * as api from "../../lib/api";
 import { mapActivity } from "../../lib/mappers";
 import { currency } from "../../lib/format";
 import { Card, StateMessage } from "../../components/ui";
 
-const RecentTrnx = () => {
-	const activitiesApi = useApi(api.getActivities, []);
-
-	const rows = (mapActivity(activitiesApi.data) || []).slice(0, 5);
+const RecentTrnx = ({ data: activities, loading, error, onRetry }) => {
+	const rows = (mapActivity(activities) || []).slice(0, 5);
 
 	return (
 		<Card className="min-w-0 p-4">
@@ -23,18 +19,18 @@ const RecentTrnx = () => {
 				</Link>
 			</div>
 
-			{activitiesApi.loading ? (
+			{loading ? (
 				<StateMessage
 					state="loading"
 					title="Loading transactions"
 					className="mt-4"
 				/>
-			) : activitiesApi.error ? (
+			) : error ? (
 				<StateMessage
 					state="error"
 					title="Could not load transactions"
-					message={activitiesApi.error.message}
-					onRetry={activitiesApi.retry}
+					message={error.message}
+					onRetry={onRetry}
 					className="mt-4"
 				/>
 			) : rows.length === 0 ? (
