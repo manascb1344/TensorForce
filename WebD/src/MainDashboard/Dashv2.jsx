@@ -8,8 +8,8 @@ import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
 import ThemeSettings from "./components/ThemeSettings";
 import Loader from "../components/ui/Loader";
+import Dashboard from "./pages/Dashboard";
 
-const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Positions = lazy(() => import("./pages/Positions"));
 const Orders = lazy(() => import("./pages/Orders"));
 const News = lazy(() => import("./pages/News"));
