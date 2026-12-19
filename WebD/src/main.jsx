@@ -28,11 +28,9 @@ const AppWrapper = () => (
 				window.location.origin
 			)}
 			onRedirectCallback={(appState) => {
-				window.history.replaceState(
-					{},
-					document.title,
-					appState?.returnTo || "/dashboardv2"
-				);
+				const target = appState?.returnTo || "/dashboardv2";
+				window.history.replaceState({}, document.title, target);
+				window.dispatchEvent(new PopStateEvent("popstate"));
 			}}
 		>
 			<AuthTokenBridge />
