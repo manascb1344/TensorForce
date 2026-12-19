@@ -105,9 +105,9 @@ describe("Shop model purchases", () => {
 		expect(getModelButton().disabled).toBe(false);
 	});
 
-	it("treats a caller-scoped non-empty buyers body as already owned", async () => {
-		api.getBuyers.mockResolvedValue([{ apiKey: "caller-key-only" }]);
-		const { container } = await renderLoadedShop();
+	it("treats a non-empty ownership body as already owned", async () => {
+		api.getBuyers.mockResolvedValue([{ owned: true }]);
+		await renderLoadedShop();
 
 		clickGetModel();
 
@@ -118,7 +118,6 @@ describe("Shop model purchases", () => {
 		);
 		expect(api.addBuyer).not.toHaveBeenCalled();
 		expect(toast.success).not.toHaveBeenCalled();
-		expect(container.textContent).not.toContain("caller-key-only");
 	});
 
 	it.each([[null], [{ buyers: [] }], [undefined]])(

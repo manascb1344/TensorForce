@@ -1,74 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "react-toastify";
 import * as api from "../../lib/api";
 import { currency } from "../../lib/format";
+import { Button, Field, controlClasses } from "../../components/ui";
 import {
-	Button,
-	Field,
-	controlClasses,
-} from "../../components/ui";
-
-const SIDES = [
-	{ value: "buy", label: "Buy" },
-	{ value: "sell", label: "Sell" },
-];
-
-const ORDER_TYPES = [
-	{ value: "market", label: "Market" },
-	{ value: "limit", label: "Limit" },
-];
-
-const TIF_OPTIONS = [
-	{ value: "day", label: "Day" },
-	{ value: "gtc", label: "Good till canceled" },
-];
-
-const parsePositiveInt = (value) => {
-	const trimmed = String(value ?? "").trim();
-	if (!/^\d+$/.test(trimmed)) return null;
-	const parsed = Number.parseInt(trimmed, 10);
-	return parsed >= 1 ? parsed : null;
-};
-
-const parsePositiveNumber = (value) => {
-	const trimmed = String(value ?? "").trim();
-	if (!trimmed) return null;
-	const parsed = Number(trimmed);
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-};
-
-const describeOrderError = (error) => {
-	const status = error?.status;
-	const message =
-		typeof error?.message === "string" ? error.message.trim() : "";
-	if (status === 400) {
-		return "Order failed: check the symbol, quantity, and order type, then try again.";
-	}
-	if (status === 401) {
-		return "Order failed: your session has expired. Sign in again.";
-	}
-	if (status === 403) {
-		return "Order failed: you are not allowed to place this order.";
-	}
-	if (status === 409) {
-		return "Order failed: set your Alpaca API credentials on the Profile page.";
-	}
-	if (status === 429) {
-		return "Order failed: too many requests. Try again shortly.";
-	}
-	if (status === 502 || status === 503) {
-		return "Order failed: the trading service is temporarily unavailable. Try again later.";
-	}
-	if (error?.kind === "timeout") {
-		return "Order failed: the request timed out. Try again.";
-	}
-	if (error?.kind === "network") {
-		return "Order failed: network error. Check your connection and try again.";
-	}
-	return message
-		? `Order failed: ${message}`
-		: "Order failed. Please try again.";
-};
+	ORDER_TYPES,
+	SIDES,
+	TIF_OPTIONS,
+	buildOrderPayload,
+	describeOrderError,
+	parsePositiveInt,
+	parsePositiveNumber,
+	validateOrderDraft,
+} from "./quickTrade/orderHelpers";
+import { useLatestBar } from "./quickTrade/useLatestBar";
 
 const QuickTrade = () => {
 	const [side, setSide] = useState("buy");
@@ -84,66 +29,18 @@ const QuickTrade = () => {
 	const trimmedSymbol = symbol.trim().toUpperCase();
 	const qty = parsePositiveInt(quantity);
 	const limit = parsePositiveNumber(limitPrice);
-
-	const [bar, setBar] = useState(null);
-	const [barLoading, setBarLoading] = useState(false);
-	const [barError, setBarError] = useState(null);
-
-	useEffect(() => {
-		if (!trimmedSymbol) {
-			setBar(null);
-			setBarLoading(false);
-			setBarError(null);
-			return undefined;
-		}
-		const controller = new AbortController();
-		let active = true;
-		setBarLoading(true);
-		setBarError(null);
-		api
-			.getLatestBar(trimmedSymbol, controller.signal)
-			.then((result) => {
-				if (!active) return;
-				setBar(result?.bars?.[trimmedSymbol] ?? result?.bar ?? null);
-				setBarError(null);
-			})
-			.catch((error) => {
-				if (!active) return;
-				if (
-					error?.name === "AbortError" ||
-					controller.signal.aborted
-				) {
-					return;
-				}
-				setBar(null);
-				setBarError(
-					typeof error?.message === "string" && error.message.trim()
-						? error.message.trim()
-						: "Could not load latest price."
-				);
-			})
-			.finally(() => {
-				if (active) setBarLoading(false);
-			});
-		return () => {
-			active = false;
-			controller.abort();
-		};
-	}, [trimmedSymbol]);
+	const { bar, barLoading, barError } = useLatestBar(trimmedSymbol);
 
 	const barPrice = Number(bar?.c);
 	const hasPrice = Number.isFinite(barPrice) && barPrice > 0;
 	const estimatedCost = hasPrice && qty ? barPrice * qty : null;
 
-	const errors = {
-		symbol: trimmedSymbol ? "" : "Enter a symbol.",
-		quantity:
-			qty === null ? "Quantity must be a whole number of at least 1." : "",
-		limitPrice:
-			orderType === "limit" && limit === null
-				? "Limit price must be greater than 0."
-				: "",
-	};
+	const errors = validateOrderDraft({
+		trimmedSymbol,
+		qty,
+		orderType,
+		limit,
+	});
 
 	const showError = (key) =>
 		submitted || touched[key] ? errors[key] : "";
@@ -153,16 +50,16 @@ const QuickTrade = () => {
 	const submitOrder = async () => {
 		setPending(true);
 		try {
-			await api.submitOrder({
-				side,
-				type: orderType,
-				time_in_force: timeInForce,
-				symbol: trimmedSymbol,
-				qty,
-				...(orderType === "limit"
-					? { limit_price: Number(limit) }
-					: {}),
-			});
+			await api.submitOrder(
+				buildOrderPayload({
+					side,
+					orderType,
+					timeInForce,
+					trimmedSymbol,
+					qty,
+					limit,
+				})
+			);
 			toast.success(
 				`${side === "buy" ? "Buy" : "Sell"} order for ${qty} ${trimmedSymbol} submitted.`
 			);

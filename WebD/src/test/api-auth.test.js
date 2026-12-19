@@ -326,11 +326,19 @@ describe("api auth pipeline", () => {
 			.mockResolvedValueOnce(
 				mockResponse({ error: "Unauthorized" }, { status: 401 })
 			)
-			.mockResolvedValueOnce(mockResponse({ success: true }));
+			.mockResolvedValueOnce(
+				mockResponse({
+					success: true,
+					hasApiKey: true,
+					hasApiSecretKey: false,
+				})
+			);
 		vi.stubGlobal("fetch", fetchMock);
 
 		await expect(api.getKeys("a@example.com")).resolves.toEqual({
 			success: true,
+			hasApiKey: true,
+			hasApiSecretKey: false,
 		});
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(
@@ -422,7 +430,7 @@ describe("api auth pipeline", () => {
 
 	it("does not refresh or login for upstream /news 401", async () => {
 		const auth = installAuthHandlers();
-		const body = { message: "Upstream news request failed" };
+		const body = { error: "Upstream news request failed" };
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValue(mockResponse(body, { status: 401 }));
@@ -436,9 +444,9 @@ describe("api auth pipeline", () => {
 		expect(auth.loginWithRedirect).not.toHaveBeenCalled();
 	});
 
-	it("does not refresh or login for legacy authenticate Invalid credentials 401", async () => {
+	it("does not refresh or login for authenticate Invalid credentials 401", async () => {
 		const auth = installAuthHandlers();
-		const body = { success: false, message: "Invalid credentials" };
+		const body = { error: "Invalid credentials" };
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValue(mockResponse(body, { status: 401 }));

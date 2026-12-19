@@ -88,18 +88,40 @@ describe("owner-scoped key and buyer requests", () => {
 		expect(body).not.toHaveProperty("email");
 	});
 
-	it("getBuyers returns the caller-scoped array from the backend", async () => {
+	it("getBuyers returns the safe caller-scoped ownership markers", async () => {
 		installAuth();
 		const fetchMock = vi
 			.fn()
-			.mockResolvedValue(mockResponse([{ apiKey: "key-a" }]));
+			.mockResolvedValue(mockResponse([{ owned: true }]));
 		vi.stubGlobal("fetch", fetchMock);
 
-		await expect(api.getBuyers(12)).resolves.toEqual([
-			{ apiKey: "key-a" },
-		]);
+		await expect(api.getBuyers(12)).resolves.toEqual([{ owned: true }]);
 		const [url] = fetchMock.mock.calls[0];
 		expect(url.endsWith("/api/models/buyers/12")).toBe(true);
+	});
+
+	it("getBuyers returns an empty array when ownership is absent", async () => {
+		installAuth();
+		const fetchMock = vi.fn().mockResolvedValue(mockResponse([]));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(api.getBuyers(12)).resolves.toEqual([]);
+	});
+
+	it("getKeys resolves the safe boolean key status shape", async () => {
+		installAuth();
+		const body = {
+			success: true,
+			hasApiKey: true,
+			hasApiSecretKey: false,
+		};
+		const fetchMock = vi.fn().mockResolvedValue(mockResponse(body));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(api.getKeys("a@example.com")).resolves.toEqual(body);
+		expect(
+			fetchMock.mock.calls[0][0].endsWith("/api/keys/a%40example.com")
+		).toBe(true);
 	});
 
 	it("surfaces a 401 without refreshing or logging in when no bearer was attached", async () => {
@@ -127,7 +149,7 @@ describe("owner-scoped key and buyer requests", () => {
 
 	it("surfaces a 403 without refreshing or logging in", async () => {
 		const auth = installAuth();
-		const body = { success: false, message: "Forbidden" };
+		const body = { error: "Forbidden" };
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValue(mockResponse(body, { status: 403 }));
@@ -146,10 +168,10 @@ describe("owner-scoped key and buyer requests", () => {
 	});
 
 	it.each([
-		[400, { message: "Missing required fields" }],
-		[404, { message: "User not found" }],
+		[400, { error: "Missing required fields" }],
+		[404, { error: "User not found" }],
 		[409, { error: "Buyer already exists." }],
-		[503, { message: "Key encryption is not configured" }],
+		[503, { error: "Key encryption is not configured" }],
 	])(
 		"propagates status %s and its backend payload",
 		async (status, body) => {
