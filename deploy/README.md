@@ -83,13 +83,17 @@ Services and ports:
 
 Optional environment variables: `NODE_ENV`, `MONGODB_URI`, `MONGODB_MODELS_URI`,
 `ALPACA_API_KEY`, `ALPACA_API_SECRET`, `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `FINNHUB_API_KEY`,
-`FMP_API_KEY`, `UPSTREAM_TIMEOUT_MS`, `CORS_ORIGINS`,
-`AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `AUTH0_JWKS_URI`, `AUTH_REQUIRED`,
+`FMP_API_KEY`, `UPSTREAM_TIMEOUT_MS`, `MARKET_CACHE_TTL_MS`, `CORS_ORIGINS`,
+`AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `AUTH0_JWKS_URI`, `AUTH0_CLAIM_NAMESPACE`, `AUTH_REQUIRED`,
 `API_KEY_ENCRYPTION_KEY`, `API_KEY_ENCRYPTION_KEY_ID`, `SENTIMENT_CORS_ORIGIN`, `SENTIMENT_SYMBOL`,
 and the `VITE_*` build arguments. Leave them empty for a UI-only smoke test in development mode;
 without MongoDB credentials the backend still serves `/health`. With `NODE_ENV=production`, the
 backend intentionally fails closed unless `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, a valid 32-byte
 `API_KEY_ENCRYPTION_KEY`, and a non-empty `CORS_ORIGINS` are provided (see `docs/AUTH.md`).
+
+`MARKET_CACHE_TTL_MS` (default `30000`) bounds the in-process cache for successful Finnhub/FMP market proxy `GET` responses in the backend. Errors and the sentiment `POST` are not cached in that market cache. Sentiment itself has a separate 60 second per symbol cache. `AUTH0_CLAIM_NAMESPACE` is optional. Leave it empty to use standard `email` and `email_verified` claims, or set a prefix such as `https://app.example.com` when the Auth0 Action writes namespaced claims. The backend falls back to the standard claims when a namespaced claim is absent. It is not a secret, but it stays out of the base ConfigMap; set it per environment if needed.
+
+Current backend contracts worth knowing when configuring clients: every non-2xx JSON error uses `{ error: "<message>" }`; `GET /api/keys/:email` returns only `{ success: true, hasApiKey, hasApiSecretKey }`; `GET /api/models/buyers/:model_id` returns a safe ownership array (`[{ owned: true }]` or `[]`) with no key material; `POST /api/dashboard` aggregates account, clock, portfolio history, activities and sentiment in one request; the WebD client talks to the backend market and Alpaca proxies with a Bearer token and never holds private provider keys (EmailJS public IDs are the one documented browser exception, see `docs/AUTH.md`).
 
 After `docker compose up -d --no-build` (requires locally built images tagged `tensorforce-*:local`,
 or use `docker compose up -d --build`), the same curl checks should return HTTP 200.
@@ -130,8 +134,8 @@ become empty strings):
   `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID`,
   `VITE_EMAILJS_PUBLIC_KEY`. `VITE_AUTH0_AUDIENCE` must match the backend
   `AUTH0_AUDIENCE`; `VITE_AUTH0_SCOPE` defaults to `openid profile email` in the
-  WebD build when omitted. Private Finnhub/FMP keys and the sentiment URL are
-  server-only settings on the backend, never WebD build arguments.
+  WebD build when omitted. Private Finnhub/FMP keys are
+  server-only settings on the backend, never WebD build arguments. There is no `SENTIMENT_API_URL` setting: the backend scores live Finnhub company news in process.
 
 Protect the `production` GitHub environment with required reviewers if you want manual approval
 before deployment. The workflow never prints secret values.
@@ -190,7 +194,7 @@ complete.
 
 - `namespace.yaml`: namespace `tensorforce`.
 - `backend-configmap.yaml`: `NODE_ENV=production`, `PORT=5000`, placeholder `CORS_ORIGINS`,
-  `UPSTREAM_TIMEOUT_MS=8000`.
+  `UPSTREAM_TIMEOUT_MS=8000`, `MARKET_CACHE_TTL_MS=30000`. The optional `AUTH0_CLAIM_NAMESPACE` is not set in the base ConfigMap; set it per environment only when the Auth0 Action writes namespaced claims.
 - `ml-news-configmap.yaml`: `SENTIMENT_PORT=5050`, `SENTIMENT_HOST=0.0.0.0`, `SENTIMENT_SYMBOL=SPY`,
   placeholder `SENTIMENT_CORS_ORIGIN`.
 - `secret.example.yaml`: placeholder-only Secret template (not applied).

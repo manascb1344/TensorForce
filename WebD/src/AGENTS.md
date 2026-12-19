@@ -27,30 +27,30 @@ src/
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Top-level routes | `AppRoutes.jsx` | 5 routes; `/dashboardv2/*` is not guarded |
-| Auth wiring | `main.jsx` (provider, env), `AppRoutes.jsx` | `ProtectedRoute` defined but never used; second hardcoded provider in `MainDashboard/Dashv2.jsx` |
+| Top-level routes | `AppRoutes.jsx` | 5 routes; `/dashboardv2/*` is wrapped in `ProtectedRoute` |
+| Auth wiring | `main.jsx` (single provider, env), `AppRoutes.jsx` | One `Auth0Provider` in `main.jsx` from `VITE_AUTH0_*`; `ProtectedRoute` guards `/dashboardv2/*`; `Dashv2.jsx` only consumes context and does not nest a provider |
 | Dashboard routes | `MainDashboard/Dashv2.jsx` | nested paths: `/`, `/dashboard`, `/positions`, `/news`, `/orders`, `/profile`, `/sentiment`, `/financials`, `/heatmap`, `/shop`, `/contribute` |
 | Global UI/theme state | `MainDashboard/contexts/ContextProvider.jsx` | `useStateContext()`; provider wraps the whole app in `main.jsx` |
 | Landing section order | `App.jsx` | Navbar → Hero → Stats → Business → Billing → CardDeal → Testimonials → Clients → CTA → Footer |
 | Landing copy | `constants/index.js` | navLinks, features, feedback, stats, footerLinks, socialMedia, clients |
 | Landing styles | `style.js`, `index.css` | `styles`/`layout` tokens; gradients; heatmap extras |
 | Auth0 login page | `Login/Login.jsx` + buttons | `useAuth0` loginWithRedirect/logout |
-| Contact page | `Contact.jsx` | EmailJS `sendForm` with hardcoded IDs + Google Maps iframe |
+| Contact page | `Contact.jsx` | EmailJS `sendForm` with env public IDs (documented exception) + Google Maps iframe |
 | Assets | `assets/index.js` | re-exports images from `assets/` |
 
 ## CONVENTIONS
 - Default-export function components; barrels: `components/index.js`, `MainDashboard/components/index.jsx`, `MainDashboard/pages/index.jsx` (only 5 of 10 pages re-exported).
 - Indentation is mixed: 2 spaces in landing (`App.jsx`, `components/`), tabs in `MainDashboard/`.
 - Routing with `react-router-dom` v6; navigation uses `<Link>`/`useNavigate`; Vercel rewrite serves deep links.
-- Data: raw `fetch` inline in components (headers repeated); `axios` only in `Dashv2.jsx` + legacy `Dashboard.jsx`.
+- Data: components call the `lib/api.js` barrel, which re-exports the split modules in `lib/api/` (`client.js` `backendRequest` adds Bearer auth and refreshes on 401, plus `backend.js`, `market.js`, `alpaca.js`, `errors.js`, `contact.js`, `requestOptions.js`). Canonical backend errors are `{error}`; `lib/api/errors.js` extracts known message keys with an HTML guard. Dashboard home uses `getDashboard` (`POST /api/dashboard`), not separate account/clock/history calls.
 - Env: `import.meta.env.VITE_*` only (`VITE_AUTH0_DOMAIN/CLIENT_ID`, `VITE_AUTH0_AUDIENCE/SCOPE`); none are in root `.env`.
-- Alpaca trading/data calls go through `backendRequest` to `/api/alpaca/*` with Bearer auth; market data (Finnhub/FMP/sentiment) goes through `/api/market/*` with Bearer auth; no private provider keys or hosts live in client code.
+- Alpaca trading/data calls go through `backendRequest` to `/api/alpaca/*` with Bearer auth; market data (Finnhub/FMP/sentiment) goes through `/api/market/*` with Bearer auth; dashboard aggregate goes through `POST /api/dashboard`; no private provider keys or hosts live in client code. There is no `SENTIMENT_API_URL` and no `fmpSentiment` helper.
 - EmailJS public IDs (`Contact.jsx`) are the documented browser-side public-key exception.
 - Landing uses Tailwind tokens + Lottie (`react-lottie`); dashboard uses Tailwind dark palette + ApexCharts, gauge, calendar heatmap, TradingView widget, AG Grid.
 
 ## ANTI-PATTERNS
-- Dead/duplicate modules: `routes/Root.jsx` = copy of `App.jsx`; `Dashboard.jsx` unrouted; `ProtectedRoute` unused; `Login/` duplicates Auth0 buttons elsewhere.
+- Dead/duplicate modules: `routes/Root.jsx` = copy of `App.jsx`; `Dashboard.jsx` unrouted; `Login/` duplicates Auth0 buttons elsewhere.
 - Same-name components in different trees: `Navbar`, `Footer`, `Button`, `Header` exist in both `components/` and `MainDashboard/components/` — edit the one imported by the right tree.
-- Hardcoded external URLs in source: `tensorforce-backend.onrender.com` fallback in `config.js`; EmailJS public IDs (`Contact.jsx`) are the documented public-key exception; `main.jsx` has commented Syncfusion license code.
-- `AppRoutes.jsx` has a no-op `isLoading` effect (recursive `setTimeout`, no cleanup) and no route guard; components (`MainDashboard/components/Navbar.jsx`, `UserProfile.jsx`, `pages/Shop.jsx`, `pages/Profile.jsx`) dereference `user` without guards.
+- No hardcoded provider hosts or private keys in client source: the base URL comes from `VITE_API_BASE_URL` via `lib/api/client.js`. EmailJS public IDs (`Contact.jsx`, `lib/api/contact.js`) are the documented public-key exception; `main.jsx` has commented Syncfusion license code.
+- `AppRoutes.jsx` renders a loading state while Auth0 initializes and guards `/dashboardv2/*` with `ProtectedRoute`; some components still dereference `user` without guards, so check them before adding new ones.
 - `ContextProvider` writes theme to `localStorage` but never initializes from it; `main.jsx` renders `Analytics`/`SpeedInsights` inside the router.
