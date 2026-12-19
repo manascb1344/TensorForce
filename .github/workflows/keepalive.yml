@@ -11,4 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping backend health endpoint
-        run: curl -fsS --max-time 20 --retry 2 --retry-delay 5 https://tensorforce-backend.onrender.com/health
+        run: |
+          curl -fsS --max-time 30 --retry 4 --retry-delay 10 --retry-all-errors \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" \
+            https://tensorforce.zephop.com/api/keepalive
