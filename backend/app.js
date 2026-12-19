@@ -1447,6 +1447,7 @@ export function createApp({
 			req.body && typeof req.body === "object" && !Array.isArray(req.body)
 				? req.body
 				: {};
+		const dashboardStartedAt = performance.now();
 		try {
 			const synced = await syncAuth0Identity(identity, body);
 			if (synced.status === 401) {
@@ -1455,6 +1456,7 @@ export function createApp({
 			if (synced.status !== 200) {
 				return res.status(synced.status).json(synced.body);
 			}
+			const authFinishedAt = performance.now();
 			let keys = null;
 			if (synced.entry?.apiKey && synced.entry?.apiSecretKey) {
 				try {
@@ -1536,6 +1538,17 @@ export function createApp({
 				errors.activities = activitiesResult.error;
 			if (sentimentResult.error)
 				errors.sentiment = sentimentResult.error;
+			const dataFinishedAt = performance.now();
+			res.setHeader(
+				"Server-Timing",
+				`auth;dur=${Math.round(
+					authFinishedAt - dashboardStartedAt
+				)}, upstream;dur=${Math.round(
+					dataFinishedAt - authFinishedAt
+				)}, total;dur=${Math.round(
+					dataFinishedAt - dashboardStartedAt
+				)}`
+			);
 			return res.json({
 				success: true,
 				account: accountResult.data ?? null,
