@@ -50,6 +50,7 @@ export function getConfig(env = process.env) {
 		auth0Audience: (env.AUTH0_AUDIENCE || "").trim(),
 		auth0Issuer: auth0Issuer || defaultIssuerForDomain(auth0Domain),
 		auth0JwksUri: (env.AUTH0_JWKS_URI || "").trim(),
+		auth0ClaimNamespace: (env.AUTH0_CLAIM_NAMESPACE || "").trim(),
 		apiKeyEncryptionKey: (env.API_KEY_ENCRYPTION_KEY || "").trim(),
 		keyId: (env.API_KEY_ENCRYPTION_KEY_ID || "v1").trim() || "v1",
 		allowLegacyPlaintextKeys: parseBool(
@@ -64,6 +65,7 @@ export function getConfig(env = process.env) {
 		finnhubApiKey: (env.FINNHUB_API_KEY || "").trim(),
 		fmpApiKey: (env.FMP_API_KEY || "").trim(),
 		upstreamTimeoutMs: parseNumber(env.UPSTREAM_TIMEOUT_MS, 8000),
+		marketCacheTtlMs: parseNumber(env.MARKET_CACHE_TTL_MS, 30000),
 		logLevel: (env.LOG_LEVEL || "info").toLowerCase(),
 		logBodies: parseBool(env.LOG_BODIES, false),
 		metricsEnabled: parseBool(env.METRICS_ENABLED, true),

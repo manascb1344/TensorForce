@@ -158,12 +158,12 @@ test("failed upstream news responses are not cached", async () => {
 
 	const first = await request(app).get("/news");
 	assert.equal(first.status, 500);
-	assert.deepEqual(first.body, { message: "Server error" });
+	assert.deepEqual(first.body, { error: "Server error" });
 
 	mode = "non-ok";
 	const second = await request(app).get("/news");
 	assert.equal(second.status, 502);
-	assert.deepEqual(second.body, { message: "Upstream news request failed" });
+	assert.deepEqual(second.body, { error: "Upstream news request failed" });
 
 	mode = "ok";
 	const third = await request(app).get("/news");

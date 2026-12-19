@@ -139,6 +139,30 @@ const parseSearchQuery = (value) => {
 	return trimmed;
 };
 
+const FMP_ERROR_FIELDS = ["Error Message", "Error"];
+
+const isFmpErrorPayload = (body) => {
+	if (Array.isArray(body)) return body.some(isFmpErrorPayload);
+	if (!body || typeof body !== "object") return false;
+	return FMP_ERROR_FIELDS.some((field) => {
+		const value = body[field];
+		return typeof value === "string" && value.trim().length > 0;
+	});
+};
+
+const buildCacheKey = (provider, url) => {
+	const parsed = new URL(url);
+	const entries = [...parsed.searchParams.entries()]
+		.filter(([name]) => name.toLowerCase() !== "apikey")
+		.sort(([leftName, leftValue], [rightName, rightValue]) =>
+			leftName === rightName
+				? leftValue.localeCompare(rightValue)
+				: leftName.localeCompare(rightName)
+		);
+	const query = new URLSearchParams(entries).toString();
+	return `${provider.toLowerCase()}:${parsed.pathname}?${query}`;
+};
+
 const toIsoDate = (date) => date.toISOString().slice(0, 10);
 
 const sentimentWindow = (now = new Date()) => {
@@ -284,12 +308,18 @@ export function createMarketRouter({
 	fetchImpl = pooledFetch,
 	logger,
 	sentimentService,
+	now,
 } = {}) {
 	const router = express.Router();
 	const log =
 		logger && typeof logger.warn === "function" ? logger : { warn() {} };
 	const finnhubApiKey = String(config.finnhubApiKey || "").trim();
 	const fmpApiKey = String(config.fmpApiKey || "").trim();
+	const marketCache = createCache({
+		ttlMs: config.marketCacheTtlMs,
+		maxEntries: config.cacheMaxEntries || 200,
+		now,
+	});
 	const sentiment =
 		sentimentService ||
 		createSentimentService({ config, fetchImpl, logger: log });
@@ -326,6 +356,11 @@ export function createMarketRouter({
 		url,
 		init
 	) => {
+		const cacheKey = buildCacheKey(provider, url);
+		const cached = marketCache.get(cacheKey);
+		if (cached !== undefined) {
+			return { ok: true, data: cached, cacheHit: true };
+		}
 		try {
 			const response = await fetchImpl(url, {
 				...init,
@@ -333,26 +368,34 @@ export function createMarketRouter({
 			});
 			if (!response || !response.ok) {
 				sendUpstreamError(req, res, provider, response?.status);
-				return { ok: false };
+				return { ok: false, cacheHit: false };
 			}
+			let data;
 			try {
-				const data = await response.json();
-				return { ok: true, data };
+				data = await response.json();
 			} catch {
 				logFailure(req, provider, response.status);
 				res.status(502).json({
 					error: `${provider} request failed`,
 				});
-				return { ok: false };
+				return { ok: false, cacheHit: false };
 			}
+			if (provider === "FMP" && isFmpErrorPayload(data)) {
+				logFailure(req, provider, response.status);
+				res.status(502).json({ error: "FMP request failed" });
+				return { ok: false, cacheHit: false };
+			}
+			marketCache.set(cacheKey, data);
+			return { ok: true, data, cacheHit: false };
 		} catch {
 			logFailure(req, provider);
 			res.status(502).json({ error: `${provider} request failed` });
-			return { ok: false };
+			return { ok: false, cacheHit: false };
 		}
 	};
 
 	const proxyJson = async (req, res, provider, url, init) => {
+		res.setHeader("X-Cache", "MISS");
 		const result = await fetchUpstreamData(
 			req,
 			res,
@@ -361,6 +404,7 @@ export function createMarketRouter({
 			init
 		);
 		if (!result.ok) return undefined;
+		if (result.cacheHit) res.setHeader("X-Cache", "HIT");
 		return res.json(result.data);
 	};
 
@@ -431,6 +475,7 @@ export function createMarketRouter({
 		const query = parseSearchQuery(req.query.query);
 		if (!query) return res.status(400).json({ error: "Invalid query" });
 		if (!requireFmp(res)) return undefined;
+		res.setHeader("X-Cache", "MISS");
 
 		const symbolParams = new URLSearchParams({
 			query,
@@ -449,6 +494,7 @@ export function createMarketRouter({
 			? symbolResult.data
 			: [];
 		if (symbolMatches.length > 0) {
+			if (symbolResult.cacheHit) res.setHeader("X-Cache", "HIT");
 			return res.json(symbolMatches.slice(0, 1));
 		}
 
@@ -475,6 +521,9 @@ export function createMarketRouter({
 				String(item.currency || "").toUpperCase() === "USD"
 		);
 		const matches = usdMatches.length > 0 ? usdMatches : nameMatches;
+		if (symbolResult.cacheHit && nameResult.cacheHit) {
+			res.setHeader("X-Cache", "HIT");
+		}
 		return res.json(matches.slice(0, 1));
 	});
 

@@ -102,21 +102,25 @@ test("GET /api/keys/:email enforces owner, unverified, mismatch, missing and no-
 
 	const anonymous = await request(app).get("/api/keys/a@example.com");
 	assert.equal(anonymous.status, 401);
+	assert.deepEqual(anonymous.body, { error: "Unauthorized" });
 
 	const crossUser = await request(app)
 		.get("/api/keys/a@example.com")
 		.set(...bearer(tokenB()));
 	assert.equal(crossUser.status, 403);
+	assert.deepEqual(crossUser.body, { error: "Forbidden" });
 
 	const unverified = await request(app)
 		.get("/api/keys/a@example.com")
 		.set(...bearer(tokenFor("auth0|a", "a@example.com", { email_verified: false })));
 	assert.equal(unverified.status, 403);
+	assert.deepEqual(unverified.body, { error: "Forbidden" });
 
 	const missing = await request(app)
 		.get("/api/keys/ghost@example.com")
 		.set(...bearer(tokenFor("auth0|ghost", "ghost@example.com")));
 	assert.equal(missing.status, 404);
+	assert.deepEqual(missing.body, { error: "User not found" });
 
 	const owner = await request(app)
 		.get("/api/keys/a@example.com")
@@ -124,18 +128,25 @@ test("GET /api/keys/:email enforces owner, unverified, mismatch, missing and no-
 	assert.equal(owner.status, 200);
 	assert.deepEqual(owner.body, {
 		success: true,
-		apiKey: "key-a",
-		apiSecretKey: "secret-a",
+		hasApiKey: true,
+		hasApiSecretKey: true,
 	});
 	assert.equal(owner.headers["cache-control"], "no-store");
 	assert.equal(JSON.stringify(owner.body).includes("key-b"), false);
+	assert.equal(JSON.stringify(owner.body).includes("key-a"), false);
+	assert.equal(JSON.stringify(owner.body).includes("secret-a"), false);
 	assert.match(stores.state.users[0].user[0].apiKey, /^tfk:v1:v1:/);
 	assert.equal(JSON.stringify(stores.state).includes("secret-a"), false);
 
 	const legacyApp = makeApp(setup(), { authRequired: false });
 	const legacy = await request(legacyApp).get("/api/keys/a@example.com");
 	assert.equal(legacy.status, 200);
-	assert.equal(legacy.body.apiKey, "key-a");
+	assert.deepEqual(legacy.body, {
+		success: true,
+		hasApiKey: true,
+		hasApiSecretKey: true,
+	});
+	assert.equal(legacy.headers["cache-control"], "no-store");
 });
 
 test("PUT /api/updateKeys encrypts keys with user-field AAD and enforces ownership", async () => {
@@ -579,6 +590,7 @@ test("POST /api/models/buyers/add/:model_id derives buyer metadata and rejects s
 		.set(...bearer(tokenA()))
 		.send({});
 	assert.equal(missingModel.status, 404);
+	assert.deepEqual(missingModel.body, { error: "Model not found." });
 
 	const added = await request(app)
 		.post("/api/models/buyers/add/1")
@@ -639,14 +651,14 @@ test("GET /api/models/buyers/:model_id scopes credentials to the caller", async 
 		.get("/api/models/buyers/1")
 		.set(...bearer(tokenA()));
 	assert.equal(forA.status, 200);
-	assert.deepEqual(forA.body, [{ apiKey: "key-a" }]);
+	assert.deepEqual(forA.body, [{ owned: true }]);
 	assert.equal(forA.headers["cache-control"], "no-store");
 
 	const forB = await request(app)
 		.get("/api/models/buyers/1")
 		.set(...bearer(tokenB()));
 	assert.equal(forB.status, 200);
-	assert.deepEqual(forB.body, [{ apiKey: "key-b" }]);
+	assert.deepEqual(forB.body, [{ owned: true }]);
 
 	const forC = await request(app)
 		.get("/api/models/buyers/1")
@@ -658,6 +670,7 @@ test("GET /api/models/buyers/:model_id scopes credentials to the caller", async 
 		.get("/api/models/buyers/999")
 		.set(...bearer(tokenA()));
 	assert.equal(missing.status, 404);
+	assert.deepEqual(missing.body, { error: "Model not found" });
 
 	const legacyStores = setup({
 		models: [
@@ -672,7 +685,121 @@ test("GET /api/models/buyers/:model_id scopes credentials to the caller", async 
 	const legacyApp = makeApp(legacyStores, { authRequired: false });
 	const legacy = await request(legacyApp).get("/api/models/buyers/1");
 	assert.equal(legacy.status, 200);
-	assert.deepEqual(legacy.body, [{ apiKey: "legacy-key" }]);
+	assert.deepEqual(legacy.body, [{ owned: true }]);
+});
+
+test("keys and buyers responses never contain apiKey or apiSecretKey fields or values", async () => {
+	const stores = setup();
+	const app = makeApp(stores);
+	const ownerKeys = await request(app)
+		.get("/api/keys/a@example.com")
+		.set(...bearer(tokenA()));
+	assert.equal(ownerKeys.status, 200);
+	assert.deepEqual(Object.keys(ownerKeys.body).sort(), [
+		"hasApiKey",
+		"hasApiSecretKey",
+		"success",
+	]);
+	const keysJson = JSON.stringify(ownerKeys.body);
+	for (const forbidden of [
+		'"apiKey"',
+		'"apiSecretKey"',
+		"key-a",
+		"secret-a",
+	]) {
+		assert.equal(
+			keysJson.includes(forbidden),
+			false,
+			`keys response leaked ${forbidden}`
+		);
+	}
+
+	const add = await request(app)
+		.post("/api/models/buyers/add/1")
+		.set(...bearer(tokenA()))
+		.send({});
+	assert.equal(add.status, 200);
+	const ownerBuyers = await request(app)
+		.get("/api/models/buyers/1")
+		.set(...bearer(tokenA()));
+	assert.equal(ownerBuyers.status, 200);
+	assert.deepEqual(ownerBuyers.body, [{ owned: true }]);
+	const buyersJson = JSON.stringify(ownerBuyers.body);
+	for (const forbidden of [
+		'"apiKey"',
+		'"apiSecretKey"',
+		"key-a",
+		"secret-a",
+	]) {
+		assert.equal(
+			buyersJson.includes(forbidden),
+			false,
+			`buyers response leaked ${forbidden}`
+		);
+	}
+
+	const legacyStores = setup({
+		users: [
+			userDoc({
+				_id: "user-legacy",
+				user_id: 4,
+				email: "legacy@example.com",
+				apiKey: "legacy-key",
+				apiSecretKey: "legacy-secret",
+			}),
+		],
+		models: [
+			{
+				model_id: 1,
+				model_name: "Legacy Model",
+				price: 10,
+				buyers: [
+					{
+						apiKey: "legacy-buyer-key",
+						apiSecretKey: "legacy-buyer-secret",
+					},
+				],
+			},
+		],
+	});
+	const legacyApp = makeApp(legacyStores, { authRequired: false });
+	const legacyKeys = await request(legacyApp).get("/api/keys/legacy@example.com");
+	assert.equal(legacyKeys.status, 200);
+	assert.deepEqual(Object.keys(legacyKeys.body).sort(), [
+		"hasApiKey",
+		"hasApiSecretKey",
+		"success",
+	]);
+	const legacyKeysJson = JSON.stringify(legacyKeys.body);
+	for (const forbidden of [
+		'"apiKey"',
+		'"apiSecretKey"',
+		"legacy-key",
+		"legacy-secret",
+	]) {
+		assert.equal(
+			legacyKeysJson.includes(forbidden),
+			false,
+			`legacy keys response leaked ${forbidden}`
+		);
+	}
+
+	const legacyBuyers = await request(legacyApp).get("/api/models/buyers/1");
+	assert.equal(legacyBuyers.status, 200);
+	assert.deepEqual(legacyBuyers.body, [{ owned: true }]);
+	const legacyBuyersJson = JSON.stringify(legacyBuyers.body);
+	for (const forbidden of [
+		'"apiKey"',
+		'"apiSecretKey"',
+		"legacy-buyer-key",
+		"legacy-buyer-secret",
+	]) {
+		assert.equal(
+			legacyBuyersJson.includes(forbidden),
+			false,
+			`legacy buyers response leaked ${forbidden}`
+		);
+	}
 });
 
 test("GET /fetchAlpacaData uses per-user keys in auth mode and server client in legacy mode", async () => {

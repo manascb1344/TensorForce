@@ -26,7 +26,7 @@ TensorForce/
 | Company financials `/financials` | `WebD/src/MainDashboard/CompanyFinancials/` | Finnhub + TradingView + Alpaca orders |
 | Backend API | `backend/index.js` | 11 routes, port 5000; models in `userDetails.js`, `modelDetails.js` |
 | ML bulk training | `ML/ManasTest/h5create.py` | 500 per-symbol `.h5` in `ML/ManasTest/models/` |
-| ML sentiment service | `ML/News/app.py` | Flask `:5050` `POST /get_sentiment`; called by dashboard |
+| ML sentiment service | `ML/News/app.py` (standalone Flask `:5050`); backend sentiment | Dashboard sentiment comes only from the backend `/api/market/sentiment` proxy (live Finnhub company news scored in `backend/market.js`); `POST /api/dashboard` includes sentiment too. There is no `SENTIMENT_API_URL`. |
 | Backtest metrics | `ML/model2/Backtest.py`, `ML/ManasTest/Backtest.py` | duplicated; benchmarks `^NSEI` / `^GSPC` |
 | Env var names | `.env`, `.env.example` | tracked; names mismatch across components |
 | Known backlog | `improvements.md` | 14 open issues/ideas |
@@ -35,7 +35,7 @@ TensorForce/
 JSX symbol centrality is unmeasured (no `node_modules`/TypeScript → tsserver unavailable); refs below are file counts from ast-grep/grep. Python symbols via LSP.
 | Symbol | Type | Location | Refs | Role |
 |--------|------|----------|------|------|
-| `AppRoutes` | component | `WebD/src/AppRoutes.jsx` | 1 | top-level routes; `ProtectedRoute` unused |
+| `AppRoutes` | component | `WebD/src/AppRoutes.jsx` | 1 | top-level routes; `ProtectedRoute` guards `/dashboardv2/*` |
 | `Dashv2` | component | `WebD/src/MainDashboard/Dashv2.jsx` | 1 | dashboard shell + nested routes |
 | `useStateContext` | hook | `WebD/src/MainDashboard/contexts/ContextProvider.jsx` | 17 | global theme/menu state |
 | `StockContext` | context | `WebD/src/MainDashboard/CompanyFinancials/context/StockContext.js` | 7 | selected symbol for financials |
@@ -54,12 +54,12 @@ JSX symbol centrality is unmeasured (no `node_modules`/TypeScript → tsserver u
 - Style guides per `contributing.md`: Airbnb JS + PEP 8; actual indentation mixes tabs (dashboard) and 2 spaces (landing).
 
 ## ANTI-PATTERNS (THIS PROJECT)
-- Never commit secrets: `.env` is tracked with live-looking keys; Mongo credentials are hardcoded in `backend/userDetails.js` + `modelDetails.js`; MySQL password in `ML/test.py`; Finnhub/FMP/EmailJS/Auth0 keys in WebD source. `.gitignore` ignores only `.ipynb_checkpoints`, `node_modules`, `logs`.
+- Never commit secrets: `.env` is tracked with live-looking keys; Mongo credentials are hardcoded in `backend/userDetails.js` + `modelDetails.js`; MySQL password in `ML/test.py`. Server-side Finnhub/FMP/Alpaca keys belong in backend env only; EmailJS public IDs are the one documented browser exception (see `docs/AUTH.md`). `.gitignore` ignores only `.ipynb_checkpoints`, `node_modules`, `logs`.
 - Never add model weights/CSV/`__pycache__` artifacts: 516 `.h5` + CSVs + SavedModel dirs are already tracked, as is `__pycache__`.
 - Don't rely on broken ML scripts as-is: `Trader.py`, `Deployment/alpaca.py`, `Alpaca/*.py`, `News/app.py` use `os`/`REST` without imports; `Deployment/Givereq.py` uses an unfitted scaler; `model2/DNNgenerateh5.py` uses undefined `StandardScaler`/`model`; `ManasTest/Deploy.py` hardcodes `"INFY.NS "` (trailing space) and loads from CWD; `News/SentimentBot.py` imports nonexistent `estimate_sentiment`.
 - Don't duplicate code further: `Backtest.py` exists twice; the Dense pipeline is copy-pasted across `model2`, `ManasTest`, `Deployment`; `createh5.ipynb` ≈ `h5create.py`; `Untitled14.ipynb` supersedes `Model1.ipynb`.
-- Don't add hardcoded URLs or API keys: legacy components may embed `tensorforce-backend.onrender.com`, `localhost:5050`, FMP/Finnhub tokens; Alpaca calls belong behind the backend `/api/alpaca/*` proxy.
-- Backend routes return plaintext API keys by email (`/api/keys/:email`, `/api/models/buyers/:model_id`), `/api/authenticate` auto-creates unknown users, CORS is open (`app.use(cors())`).
+- Don't add hardcoded URLs or API keys to client code. The WebD API layer is `WebD/src/lib/api.js`, a barrel over `WebD/src/lib/api/*` modules (`client.js` `backendRequest` with Bearer auth, `backend.js`, `market.js`, `alpaca.js`, `errors.js`, `contact.js`, `requestOptions.js`); base URL comes from `VITE_API_BASE_URL` with no source fallback. Market and Alpaca calls go through the backend `/api/market/*` and `/api/alpaca/*` proxies. Dashboard data comes from `POST /api/dashboard`. EmailJS public IDs are the one documented browser exception (see `docs/AUTH.md`).
+- Key status is write-only over HTTP: `GET /api/keys/:email` returns `{success:true, hasApiKey, hasApiSecretKey}` flags and `GET /api/models/buyers/:model_id` returns a safe `[{owned:true}]`/`[]` ownership array, with no plaintext key material in auth or legacy mode. All non-2xx JSON errors use the canonical `{error}` envelope from `backend/error-response.js`. `/api/authenticate` auto-creates unknown users; CORS origins come from `CORS_ORIGINS` (required in production). See `docs/AUTH.md`.
 - Don't treat root `package.json` or `craco.config.js` as active: the app build is Vite in `WebD/`. Root/WebD/backend each carry multiple lockfiles — use yarn per docs, don't add another.
 
 ## UNIQUE STYLES
@@ -80,7 +80,7 @@ No test/lint/typecheck scripts exist; `backend` `npm test` is a placeholder that
 
 ## NOTES
 - README/contributing say `pip install -r requirements.txt` in `ML/`, but no such file exists; only `ML/News/requirements.txt` (no tensorflow/keras).
-- Frontend code reads `VITE_AUTH0_DOMAIN/CLIENT_ID` and `VITE_AUTH0_AUDIENCE/SCOPE`; `Dashv2.jsx` hardcodes Auth0 domain/clientId in a second nested `Auth0Provider`.
+- Frontend code reads `VITE_AUTH0_DOMAIN/CLIENT_ID` and `VITE_AUTH0_AUDIENCE/SCOPE`; the single `Auth0Provider` lives in `WebD/src/main.jsx` and `Dashv2.jsx` only consumes `useAuth0` where needed. The backend accepts standard `email`/`email_verified` claims or namespaced claims when `AUTH0_CLAIM_NAMESPACE` is set (namespaced first, standard fallback). Market proxy `GET` responses cache for `MARKET_CACHE_TTL_MS` (default 30000, `X-Cache` HIT/MISS); sentiment is computed live in the backend from Finnhub company news via `pooledFetch` (`backend/http.js`), has its own 60 second cache, and has no `SENTIMENT_API_URL`.
 - Nested dashboard routes use absolute paths (`path="/orders"`) under the `/dashboardv2/*` wildcard while Sidebar links go to `/dashboardv2/<name>` — verify routing before trusting it.
 - `WebD/backup/` is an empty untracked skeleton; `content/models/INFY.h5` is 0 bytes; `ML/ManasLatest19.01/app.py` and `ML/model2/rough.ipynb` are empty.
 - `node_modules` is not installed anywhere, so no frontend build/tests can run without an install; no `.env` is gitignored.

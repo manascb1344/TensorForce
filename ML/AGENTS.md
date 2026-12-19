@@ -23,7 +23,7 @@ ML/
 | Train per-symbol models | `ManasTest/h5create.py` | reads `ind_nifty500list.csv`, resumes via `checkpoint.txt`, saves `models/<SYM>.NS.h5` |
 | Serve one prediction | `ManasTest/Deploy.py` | Flask `POST /predict` :5000; hardcoded `"INFY.NS "`, loads `{symbol}.h5` relative to CWD |
 | Portfolio metrics | `model2/Backtest.py`, `ManasTest/Backtest.py` | `backtest_static/dynamic/tpsl_portfolio`; duplicated; benches `^NSEI` / `^GSPC`; writes SVGs to CWD |
-| Sentiment API | `News/app.py` | Flask `POST /get_sentiment` :5050, CORS `localhost:5173`; dashboard calls it |
+| Sentiment API | `News/app.py` | Standalone Flask `POST /get_sentiment` :5050. The dashboard never calls it directly: backend `/api/market/sentiment` scores live Finnhub company news in process, and `POST /api/dashboard` includes sentiment. There is no `SENTIMENT_API_URL`. |
 | Live trading | `Alpaca/UpdatedAlpacam1.py`, `Alpaca/ManasWorkingm1.py` | RandomForest; market-hours gate; runs at import |
 | Legacy trader | `Trader.py` | active half is PyTorch LSTM + Lumibot; lines 1-141 commented out |
 | Interactive demo | `test.py` | MySQL `stocks` DB + Keras LSTM forecasts for META/GOOGL/AMZN |

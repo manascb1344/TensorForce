@@ -30,6 +30,8 @@ import Profile from "../MainDashboard/pages/Profile";
 
 const STORED_RESPONSE = {
 	success: true,
+	hasApiKey: true,
+	hasApiSecretKey: true,
 	apiKey: "raw-api-key-value",
 	apiSecretKey: "raw-api-secret-value",
 };
@@ -83,13 +85,52 @@ describe("Profile credentials", () => {
 	it("renders Not set for missing credentials", async () => {
 		api.getKeys.mockResolvedValue({
 			success: true,
-			apiKey: null,
-			apiSecretKey: "",
+			hasApiKey: false,
+			hasApiSecretKey: false,
 		});
 		render(<Profile />);
 
 		expect(await screen.findAllByText("Not set")).toHaveLength(2);
 		expect(screen.queryByText("Configured")).toBeNull();
+	});
+
+	it("renders partial boolean flags independently", async () => {
+		api.getKeys.mockResolvedValue({
+			success: true,
+			hasApiKey: true,
+			hasApiSecretKey: false,
+		});
+		render(<Profile />);
+
+		expect(await screen.findByText("Configured")).toBeTruthy();
+		expect(await screen.findByText("Not set")).toBeTruthy();
+	});
+
+	it("ignores raw key fields in the payload", async () => {
+		api.getKeys.mockResolvedValue({
+			success: true,
+			apiKey: "raw-api-key-value",
+			apiSecretKey: "raw-api-secret-value",
+		});
+		const { container } = render(<Profile />);
+
+		expect(await screen.findAllByText("Not set")).toHaveLength(2);
+		expect(screen.queryByText("Configured")).toBeNull();
+		expect(container.textContent).not.toContain("raw-api-key-value");
+		expect(container.textContent).not.toContain("raw-api-secret-value");
+	});
+
+	it("renders initials instead of a user picture avatar", async () => {
+		authState.user = {
+			name: "Maya Kulkarni",
+			email: "a@example.com",
+			picture: "https://example.com/avatar.png",
+		};
+		const { container } = render(<Profile />);
+		await screen.findAllByText("Configured");
+
+		expect(container.querySelector("img")).toBeNull();
+		expect(screen.getByText("MK")).toBeTruthy();
 	});
 
 	it("shows a visible sign-in error and skips fetching when email is missing", () => {
@@ -180,8 +221,8 @@ describe("Profile credentials", () => {
 
 		api.getKeys.mockResolvedValue({
 			success: true,
-			apiKey: "key-new",
-			apiSecretKey: "secret-new",
+			hasApiKey: true,
+			hasApiSecretKey: true,
 		});
 		resolveSave({ message: "updated" });
 

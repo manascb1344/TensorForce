@@ -18,7 +18,7 @@ TensorForce frontend: Vite 5 + React 18 SPA (JavaScript/JSX, no TypeScript), Tai
 
 ## CONVENTIONS
 - Run from `WebD/`: `yarn install`, `yarn dev` (Vite default port 5173 — README incorrectly says 3000), `yarn build` → `dist/`.
-- Vite env: only `VITE_*` is exposed and it is compiled into the client bundle. Client code reads only public values such as `VITE_API_BASE_URL`, `VITE_AUTH0_*`, and EmailJS public IDs; Alpaca trading/data calls and market data (Finnhub/FMP/sentiment) are proxied by the backend.
+- Vite env: only `VITE_*` is exposed and it is compiled into the client bundle. Client code reads only public values such as `VITE_API_BASE_URL`, `VITE_AUTH0_*`, and EmailJS public IDs; Alpaca trading/data calls and market data (Finnhub/FMP/sentiment) are proxied by the backend. The client API layer is `src/lib/api.js`, a barrel over split modules in `src/lib/api/` (`backendRequest` in `client.js` handles Bearer auth; `backend.js` includes the `POST /api/dashboard` aggregate via `getDashboard`). EmailJS public IDs are the documented browser exception. There is no `SENTIMENT_API_URL` and no `fmpSentiment` client call; sentiment comes from the backend proxy.
 - Styles: Tailwind utilities primary; global CSS in `src/index.css`, `src/MainDashboard/App.css` (both declare `@tailwind` directives), `src/MainDashboard/pages/styles.css`, `CompanyFinancials/components/a.css`. MUI only in `pages/Profile.jsx` + `components/QuickTrade.jsx`; styled-components only in `QuickTrade.jsx`.
 - SPA routing: add landing-level routes in `src/AppRoutes.jsx`, dashboard routes in `src/MainDashboard/Dashv2.jsx`; Vercel rewrite handles deep links.
 - Use yarn per README/contributing; `WebD/` has both `yarn.lock` and `pnpm-lock.yaml`.

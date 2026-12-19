@@ -101,6 +101,8 @@ describe("ApiError and request hardening", () => {
 		[{ error: { message: "nested error" } }, "nested error"],
 		[{ msg: "short msg" }, "short msg"],
 		[{ detail: "detail text" }, "detail text"],
+		[{ details: "detail list" }, "detail list"],
+		[{ error_description: "OAuth failure" }, "OAuth failure"],
 		[{ "Error Message": "Invalid API KEY" }, "Invalid API KEY"],
 		[
 			{ success: false, message: "Invalid credentials" },
@@ -192,6 +194,46 @@ describe("ApiError and request hardening", () => {
 		expect(error.retryAfterMs).toBeGreaterThanOrEqual(0);
 		expect(error.retryAfterMs).toBeLessThan(10000);
 		expect(error.retryable).toBe(true);
+	});
+
+	it.each([
+		[{ apiKey: "raw-secret", debug: "internal trace" }],
+		[{ success: false, token: "sensitive-token" }],
+		[{ error: { apiKey: "nested-secret", hint: "internal hint" } }],
+	])(
+		"ignores unknown object fields when extracting a message from %j",
+		async (body) => {
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockResolvedValue(mockResponse(body, { status: 400 }))
+			);
+
+			const error = await request("/api/test").catch((err) => err);
+
+			expect(error).toBeInstanceOf(ApiError);
+			expect(error.status).toBe(400);
+			expect(error.message).toBe("Request failed with status 400");
+			expect(error.message).not.toContain("secret");
+			expect(error.message).not.toContain("internal");
+		}
+	);
+
+	it("ignores HTML embedded in a known message field", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(
+				mockResponse(
+					{ message: "<html><body>502 Bad Gateway</body></html>" },
+					{ status: 502 }
+				)
+			)
+		);
+
+		const error = await request("/api/test").catch((err) => err);
+
+		expect(error).toBeInstanceOf(ApiError);
+		expect(error.message).toBe("Request failed with status 502");
+		expect(error.message).not.toContain("<html");
 	});
 
 	it("never uses raw HTML as the user message", async () => {

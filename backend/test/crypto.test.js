@@ -211,5 +211,6 @@ test("non-production key writes without an encryption key return 503", async () 
 		apiSecretKey: "secret-value",
 	});
 	assert.equal(res.status, 503);
-	assert.match(res.body.message, /encryption/i);
+	assert.deepEqual(res.body, { error: "Key encryption is not configured" });
+	assert.match(res.body.error, /encryption/i);
 });

@@ -9,3 +9,4 @@ data:
   # Override per environment (e.g. https://tensorforce.vercel.app)
   CORS_ORIGINS: https://tensorforce.example.com
   UPSTREAM_TIMEOUT_MS: "8000"
+  MARKET_CACHE_TTL_MS: "30000"

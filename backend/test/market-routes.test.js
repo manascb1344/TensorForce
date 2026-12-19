@@ -1,8 +1,10 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import express from "express";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { getConfig, validateConfig } from "../config.js";
+import { createMarketRouter } from "../market.js";
 import {
 	createCaptureLogger,
 	createJwksFixture,
@@ -70,6 +72,43 @@ const marketApp = ({ config = {}, responder, logger } = {}) => {
 		fetchImpl,
 		logger,
 	});
+	return { app, calls };
+};
+
+const createClock = (start = 1000) => {
+	let current = start;
+	return {
+		now: () => current,
+		advance: (ms) => {
+			current += ms;
+		},
+	};
+};
+
+const marketRouterApp = ({ config = {}, responder, logger, now } = {}) => {
+	const calls = [];
+	const fetchImpl = async (url, options = {}) => {
+		calls.push({ url, options });
+		return responder
+			? responder(url, options)
+			: jsonResponse(200, {});
+	};
+	const app = express();
+	app.use(express.json());
+	app.use(
+		"/api/market",
+		createMarketRouter({
+			config: {
+				finnhubApiKey: "fh-test-key",
+				fmpApiKey: "fmp-test-key",
+				upstreamTimeoutMs: 1500,
+				...config,
+			},
+			fetchImpl,
+			logger,
+			now,
+		})
+	);
 	return { app, calls };
 };
 
@@ -537,11 +576,465 @@ test("upstream requests use AbortSignal.timeout with configured and default time
 	}
 });
 
+test("market GET responses are cached with X-Cache headers and one upstream fetch", async () => {
+	const clock = createClock();
+	const quote = { c: 195.64, d: 1.32 };
+	const search = [{ symbol: "NVDA", name: "NVIDIA Corporation" }];
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: (url) =>
+			url.includes("finnhub.io")
+				? jsonResponse(200, quote)
+				: jsonResponse(200, search),
+	});
+
+	const first = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(first.status, 200);
+	assert.equal(first.headers["x-cache"], "MISS");
+	assert.deepEqual(first.body, quote);
+
+	const second = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(second.status, 200);
+	assert.equal(second.headers["x-cache"], "HIT");
+	assert.deepEqual(second.body, quote);
+
+	const fmpFirst = await request(app).get(
+		"/api/market/fmp/search?query=nv"
+	);
+	assert.equal(fmpFirst.status, 200);
+	assert.equal(fmpFirst.headers["x-cache"], "MISS");
+	assert.deepEqual(fmpFirst.body, search);
+
+	const fmpSecond = await request(app).get(
+		"/api/market/fmp/search?query=nv"
+	);
+	assert.equal(fmpSecond.status, 200);
+	assert.equal(fmpSecond.headers["x-cache"], "HIT");
+	assert.deepEqual(fmpSecond.body, search);
+	assert.equal(calls.length, 2);
+});
+
+test("FMP search name fallback stage is cached after the first request", async () => {
+	const clock = createClock();
+	const matches = [
+		{ symbol: "AAPL", name: "Apple Inc.", currency: "USD" },
+	];
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: (url) =>
+			url.includes("/search-symbol?")
+				? jsonResponse(200, [])
+				: jsonResponse(200, matches),
+	});
+
+	const first = await request(app).get(
+		"/api/market/fmp/search?query=apple"
+	);
+	assert.equal(first.status, 200);
+	assert.equal(first.headers["x-cache"], "MISS");
+	assert.deepEqual(first.body, matches);
+	assert.equal(calls.length, 2);
+
+	const second = await request(app).get(
+		"/api/market/fmp/search?query=apple"
+	);
+	assert.equal(second.status, 200);
+	assert.equal(second.headers["x-cache"], "HIT");
+	assert.deepEqual(second.body, matches);
+	assert.equal(calls.length, 2);
+});
+
+test("market cache keys separate providers, paths, and query values", async () => {
+	const clock = createClock();
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: (url) => {
+			if (url.includes("finnhub.io") && url.includes("/stock/profile2?")) {
+				return jsonResponse(200, { name: "Apple Inc" });
+			}
+			if (url.includes("finnhub.io") && url.includes("symbol=AAPL")) {
+				return jsonResponse(200, { symbol: "AAPL" });
+			}
+			if (url.includes("finnhub.io") && url.includes("symbol=MSFT")) {
+				return jsonResponse(200, { symbol: "MSFT" });
+			}
+			if (url.includes("query=nv")) {
+				return jsonResponse(200, [{ symbol: "NVDA" }]);
+			}
+			return jsonResponse(200, [{ symbol: "AAPL" }]);
+		},
+	});
+
+	const quoteAapl = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	const quoteMsft = await request(app).get(
+		"/api/market/finnhub/quote?symbol=MSFT"
+	);
+	const profileAapl = await request(app).get(
+		"/api/market/finnhub/profile?symbol=AAPL"
+	);
+	const fmpNv = await request(app).get(
+		"/api/market/fmp/search?query=nv&apikey=caller-one"
+	);
+	const fmpNvAgain = await request(app).get(
+		"/api/market/fmp/search?query=nv&apikey=caller-two"
+	);
+	const fmpApple = await request(app).get(
+		"/api/market/fmp/search?query=apple"
+	);
+	const quoteAaplAgain = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+
+	for (const res of [
+		quoteAapl,
+		quoteMsft,
+		profileAapl,
+		fmpNv,
+		fmpApple,
+	]) {
+		assert.equal(res.status, 200);
+		assert.equal(res.headers["x-cache"], "MISS");
+	}
+	assert.equal(fmpNvAgain.status, 200);
+	assert.equal(fmpNvAgain.headers["x-cache"], "HIT");
+	assert.equal(quoteAaplAgain.status, 200);
+	assert.equal(quoteAaplAgain.headers["x-cache"], "HIT");
+	assert.deepEqual(quoteAapl.body, { symbol: "AAPL" });
+	assert.deepEqual(quoteMsft.body, { symbol: "MSFT" });
+	assert.deepEqual(profileAapl.body, { name: "Apple Inc" });
+	assert.deepEqual(fmpNv.body, [{ symbol: "NVDA" }]);
+	assert.deepEqual(fmpApple.body, [{ symbol: "AAPL" }]);
+	assert.equal(calls.length, 5);
+});
+
+test("market cache is bounded by cacheMaxEntries", async () => {
+	const clock = createClock();
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000, cacheMaxEntries: 2 },
+		now: clock.now,
+		responder: (url) =>
+			jsonResponse(200, {
+				symbol: new URL(url).searchParams.get("symbol"),
+			}),
+	});
+
+	for (const symbol of ["AAPL", "MSFT", "TSLA"]) {
+		const res = await request(app).get(
+			`/api/market/finnhub/quote?symbol=${symbol}`
+		);
+		assert.equal(res.status, 200);
+		assert.equal(res.headers["x-cache"], "MISS");
+	}
+	const evicted = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	const retained = await request(app).get(
+		"/api/market/finnhub/quote?symbol=TSLA"
+	);
+	assert.equal(evicted.headers["x-cache"], "MISS");
+	assert.equal(retained.headers["x-cache"], "HIT");
+	assert.equal(calls.length, 4);
+});
+
+test("market cache entries expire after marketCacheTtlMs", async () => {
+	const clock = createClock();
+	let count = 0;
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 1000 },
+		now: clock.now,
+		responder: () => jsonResponse(200, { count: ++count }),
+	});
+
+	const miss = await request(app).get("/api/market/finnhub/quote?symbol=AAPL");
+	assert.equal(miss.headers["x-cache"], "MISS");
+	assert.deepEqual(miss.body, { count: 1 });
+
+	clock.advance(999);
+	const stillHit = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(stillHit.headers["x-cache"], "HIT");
+	assert.deepEqual(stillHit.body, { count: 1 });
+
+	clock.advance(1);
+	const expired = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(expired.headers["x-cache"], "MISS");
+	assert.deepEqual(expired.body, { count: 2 });
+
+	const refreshed = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(refreshed.headers["x-cache"], "HIT");
+	assert.deepEqual(refreshed.body, { count: 2 });
+	assert.equal(calls.length, 2);
+});
+
+test("marketCacheTtlMs 0 disables caching", async () => {
+	const clock = createClock();
+	let count = 0;
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 0 },
+		now: clock.now,
+		responder: () => jsonResponse(200, { count: ++count }),
+	});
+
+	const first = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	const second = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(first.status, 200);
+	assert.equal(first.headers["x-cache"], "MISS");
+	assert.deepEqual(first.body, { count: 1 });
+	assert.equal(second.status, 200);
+	assert.equal(second.headers["x-cache"], "MISS");
+	assert.deepEqual(second.body, { count: 2 });
+	assert.equal(calls.length, 2);
+});
+
+test("market errors are never cached and retries fetch upstream again", async () => {
+	const clock = createClock();
+	let mode = "upstream";
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: () => {
+			if (mode === "upstream") {
+				return jsonResponse(502, { error: "boom" }, { ok: false });
+			}
+			if (mode === "rate") {
+				return jsonResponse(429, { error: "limit" }, { ok: false });
+			}
+			if (mode === "parse") {
+				return {
+					ok: true,
+					status: 200,
+					async json() {
+						throw new SyntaxError("bad json");
+					},
+				};
+			}
+			if (mode === "network") {
+				throw new Error("network down");
+			}
+			return jsonResponse(200, { ok: true });
+		},
+	});
+
+	const upstream = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(upstream.status, 502);
+	assert.equal(upstream.headers["x-cache"], "MISS");
+
+	mode = "rate";
+	const rate = await request(app).get("/api/market/finnhub/quote?symbol=AAPL");
+	assert.equal(rate.status, 429);
+	assert.equal(rate.headers["x-cache"], "MISS");
+
+	mode = "parse";
+	const parse = await request(app).get("/api/market/finnhub/quote?symbol=AAPL");
+	assert.equal(parse.status, 502);
+	assert.equal(parse.headers["x-cache"], "MISS");
+
+	mode = "network";
+	const network = await request(app).get(
+		"/api/market/finnhub/quote?symbol=AAPL"
+	);
+	assert.equal(network.status, 502);
+	assert.equal(network.headers["x-cache"], "MISS");
+
+	mode = "ok";
+	const ok = await request(app).get("/api/market/finnhub/quote?symbol=AAPL");
+	assert.equal(ok.status, 200);
+	assert.equal(ok.headers["x-cache"], "MISS");
+	assert.deepEqual(ok.body, { ok: true });
+
+	const hit = await request(app).get("/api/market/finnhub/quote?symbol=AAPL");
+	assert.equal(hit.status, 200);
+	assert.equal(hit.headers["x-cache"], "HIT");
+	assert.deepEqual(hit.body, { ok: true });
+	assert.equal(calls.length, 5);
+});
+
+test("POST /api/market/sentiment is not market-cached while sentiment cache remains", async () => {
+	const clock = createClock();
+	const articles = [
+		{
+			datetime: 1797585491,
+			headline: "Company reports strong growth and beats estimates",
+			summary: "Analysts applaud the strong quarter.",
+		},
+	];
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: () => jsonResponse(200, articles),
+	});
+
+	const first = await request(app)
+		.post("/api/market/sentiment")
+		.send({ symbol: "AAPL" });
+	assert.equal(first.status, 200);
+	assert.equal(first.headers["x-cache"], undefined);
+	assert.equal(first.body.symbol, "AAPL");
+	assert.equal(typeof first.body.score, "number");
+	assert.equal(calls.length, 1);
+
+	const second = await request(app)
+		.post("/api/market/sentiment")
+		.send({ symbol: "AAPL" });
+	assert.equal(second.status, 200);
+	assert.equal(second.headers["x-cache"], undefined);
+	assert.equal(second.body.score, first.body.score);
+	assert.equal(calls.length, 1);
+
+	const other = await request(app)
+		.post("/api/market/sentiment")
+		.send({ symbol: "MSFT" });
+	assert.equal(other.status, 200);
+	assert.equal(other.headers["x-cache"], undefined);
+	assert.equal(calls.length, 2);
+	assert.equal(
+		new URL(calls[1].url).searchParams.get("symbol"),
+		"MSFT"
+	);
+});
+
+test("FMP 200 error payloads map to 502 without caching or leaking details", async () => {
+	const fmpKey = "SENTINEL_FMP_KEY_RESIDUAL";
+	const variants = [
+		{ "Error Message": `Invalid API KEY ${fmpKey}` },
+		{ Error: `Limit Reach ${fmpKey}` },
+		[{ "Error Message": `Invalid API KEY ${fmpKey}` }],
+		[{ symbol: "NVDA" }, { Error: `Quota exceeded ${fmpKey}` }],
+	];
+
+	for (const body of variants) {
+		const clock = createClock();
+		const { logger, raw } = createCaptureLogger();
+		const { app, calls } = marketRouterApp({
+			config: { marketCacheTtlMs: 30000, fmpApiKey: fmpKey },
+			now: clock.now,
+			logger,
+			responder: () => jsonResponse(200, body),
+		});
+
+		const first = await request(app).get("/api/market/fmp/search?query=apple");
+		assert.equal(first.status, 502);
+		assert.equal(first.headers["x-cache"], "MISS");
+		assert.deepEqual(first.body, { error: "FMP request failed" });
+		assert.equal(JSON.stringify(first.body).includes(fmpKey), false);
+
+		const second = await request(app).get(
+			"/api/market/fmp/search?query=apple"
+		);
+		assert.equal(second.status, 502);
+		assert.equal(second.headers["x-cache"], "MISS");
+		assert.deepEqual(second.body, { error: "FMP request failed" });
+		assert.equal(calls.length, 2);
+
+		const logs = raw();
+		assert.equal(logs.includes(fmpKey), false);
+		assert.equal(logs.includes("financialmodelingprep.com"), false);
+		assert.equal(logs.includes("Invalid API KEY"), false);
+		assert.ok(logs.includes("FMP request failed"));
+	}
+});
+
+test("FMP search-name stage 200 error maps to 502 without caching", async () => {
+	const fmpKey = "SENTINEL_FMP_NAME_KEY";
+	const clock = createClock();
+	let nameMode = "error";
+	const { logger, raw } = createCaptureLogger();
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000, fmpApiKey: fmpKey },
+		now: clock.now,
+		logger,
+		responder: (url) => {
+			if (url.includes("/search-symbol?")) return jsonResponse(200, []);
+			if (nameMode === "error") {
+				return jsonResponse(200, {
+					"Error Message": `Invalid API KEY ${fmpKey}`,
+				});
+			}
+			return jsonResponse(200, [
+				{ symbol: "AAPL", name: "Apple Inc.", currency: "USD" },
+			]);
+		},
+	});
+
+	const first = await request(app).get("/api/market/fmp/search?query=apple");
+	assert.equal(first.status, 502);
+	assert.equal(first.headers["x-cache"], "MISS");
+	assert.deepEqual(first.body, { error: "FMP request failed" });
+	assert.equal(calls.length, 2);
+
+	const second = await request(app).get("/api/market/fmp/search?query=apple");
+	assert.equal(second.status, 502);
+	assert.equal(second.headers["x-cache"], "MISS");
+	assert.equal(calls.length, 3);
+
+	nameMode = "ok";
+	const recovered = await request(app).get(
+		"/api/market/fmp/search?query=apple"
+	);
+	assert.equal(recovered.status, 200);
+	assert.equal(recovered.headers["x-cache"], "MISS");
+	assert.deepEqual(recovered.body, [
+		{ symbol: "AAPL", name: "Apple Inc.", currency: "USD" },
+	]);
+	assert.equal(calls.length, 4);
+
+	const hit = await request(app).get("/api/market/fmp/search?query=apple");
+	assert.equal(hit.status, 200);
+	assert.equal(hit.headers["x-cache"], "HIT");
+	assert.equal(calls.length, 4);
+
+	const logs = raw();
+	assert.equal(logs.includes(fmpKey), false);
+	assert.equal(logs.includes("financialmodelingprep.com"), false);
+	assert.ok(logs.includes("FMP request failed"));
+});
+
+test("FMP responses with empty Error fields are treated as success and cached", async () => {
+	const clock = createClock();
+	const benign = [
+		{ symbol: "AAPL", Error: "", "Error Message": "   " },
+	];
+	const { app, calls } = marketRouterApp({
+		config: { marketCacheTtlMs: 30000 },
+		now: clock.now,
+		responder: () => jsonResponse(200, benign),
+	});
+
+	const first = await request(app).get("/api/market/fmp/search?query=apple");
+	const second = await request(app).get("/api/market/fmp/search?query=apple");
+	assert.equal(first.status, 200);
+	assert.deepEqual(first.body, benign);
+	assert.equal(first.headers["x-cache"], "MISS");
+	assert.equal(second.headers["x-cache"], "HIT");
+	assert.equal(calls.length, 1);
+});
+
 test("getConfig reads market proxy env vars without requiring them", () => {
 	const defaults = getConfig({ NODE_ENV: "development" });
 	assert.equal(defaults.finnhubApiKey, "");
 	assert.equal(defaults.fmpApiKey, "");
 	assert.equal(defaults.upstreamTimeoutMs, 8000);
+	assert.equal(defaults.marketCacheTtlMs, 30000);
 
 	const configured = getConfig({
 		NODE_ENV: "production",
@@ -552,10 +1045,12 @@ test("getConfig reads market proxy env vars without requiring them", () => {
 		FINNHUB_API_KEY: " fh-key ",
 		FMP_API_KEY: " fmp-key ",
 		UPSTREAM_TIMEOUT_MS: "1500",
+		MARKET_CACHE_TTL_MS: "4500",
 	});
 	assert.equal(configured.finnhubApiKey, "fh-key");
 	assert.equal(configured.fmpApiKey, "fmp-key");
 	assert.equal(configured.upstreamTimeoutMs, 1500);
+	assert.equal(configured.marketCacheTtlMs, 4500);
 	assert.doesNotThrow(() => validateConfig(configured));
 
 	const unset = getConfig({
