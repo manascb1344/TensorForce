@@ -1166,6 +1166,7 @@ export function createApp({
 				if (!result || result.matchedCount === 0) {
 					return res.status(404).json({ message: "User not found" });
 				}
+				deleteDashboardSnapshot(identity.sub);
 				return res.json({
 					message: "API Key and Secret Key updated successfully",
 				});
@@ -1436,6 +1437,150 @@ export function createApp({
 	});
 	app.use("/api/market", requireAuth, marketRouter);
 
+	const dashboardCacheEnabled =
+		cfg.nodeEnv === "production" || cfg.dashboardCache === true;
+	const dashboardBackgroundEnabled = cfg.nodeEnv === "production";
+	const DASHBOARD_FRESH_MS = 15000;
+	const DASHBOARD_STALE_MS = 30000;
+	const DASHBOARD_REFRESH_MS = 5000;
+	const DASHBOARD_IDLE_MS = 5 * 60 * 1000;
+	const dashboardSnapshots = new Map();
+
+	const clearDashboardTimer = (snapshot) => {
+		if (snapshot?.timer) {
+			clearTimeout(snapshot.timer);
+			snapshot.timer = null;
+		}
+	};
+
+	const deleteDashboardSnapshot = (sub) => {
+		if (!sub) return;
+		const snapshot = dashboardSnapshots.get(sub);
+		clearDashboardTimer(snapshot);
+		dashboardSnapshots.delete(sub);
+	};
+
+	const collectDashboardData = async ({ keys, requestId }) => {
+		const errors = {};
+		const client = keys
+			? clientFactory({
+					keyId: keys.apiKey,
+					secretKey: keys.apiSecretKey,
+					paper: cfg.alpacaPaper !== false,
+			  })
+			: null;
+		const fetchAlpaca = (loader) =>
+			Promise.resolve()
+				.then(loader)
+				.then((data) => ({ data }))
+				.catch((error) => {
+					const status = error?.response?.status ?? error?.status;
+					log.warn("Alpaca request failed", {
+						requestId,
+						status:
+							typeof status === "number" ? status : undefined,
+					});
+					return { error: "Alpaca request failed" };
+				});
+		const missingKeysError = "Alpaca keys are required";
+		const sentimentPromise = sentimentService
+			.getSentiment("SPY")
+			.then((score) => ({ score }))
+			.catch((error) => ({
+				error:
+					error?.publicMessage ||
+					error?.message ||
+					"Sentiment request failed",
+			}));
+		const [
+			accountResult,
+			clockResult,
+			historyResult,
+			activitiesResult,
+			sentimentResult,
+		] = await Promise.all([
+			client
+				? fetchAlpaca(() => client.getAccount())
+				: { error: missingKeysError },
+			client
+				? fetchAlpaca(() => client.getClock())
+				: { error: missingKeysError },
+			client
+				? fetchAlpaca(() =>
+						client.getPortfolioHistory({
+							period: "1M",
+							timeframe: "1D",
+						})
+				  )
+				: { error: missingKeysError },
+			client
+				? fetchAlpaca(() =>
+						client.getAccountActivities({
+							activityTypes: "FILL",
+							pageSize: 5,
+							direction: "desc",
+						})
+				  )
+				: { error: missingKeysError },
+			sentimentPromise,
+		]);
+		if (accountResult.error) errors.account = accountResult.error;
+		if (clockResult.error) errors.clock = clockResult.error;
+		if (historyResult.error)
+			errors.portfolioHistory = historyResult.error;
+		if (activitiesResult.error)
+			errors.activities = activitiesResult.error;
+		if (sentimentResult.error)
+			errors.sentiment = sentimentResult.error;
+		return {
+			success: true,
+			account: accountResult.data ?? null,
+			clock: clockResult.data ?? null,
+			portfolioHistory: historyResult.data ?? null,
+			activities: Array.isArray(activitiesResult.data)
+				? activitiesResult.data
+				: activitiesResult.data ?? null,
+			sentiment:
+				typeof sentimentResult.score === "number"
+					? sentimentResult.score
+					: null,
+			errors,
+		};
+	};
+
+	const scheduleDashboardRefresh = (sub) => {
+		if (!dashboardBackgroundEnabled) return;
+		const snapshot = dashboardSnapshots.get(sub);
+		if (!snapshot || snapshot.timer) return;
+		const timer = setTimeout(async () => {
+			snapshot.timer = null;
+			const current = dashboardSnapshots.get(sub);
+			if (!current) return;
+			if (Date.now() - current.lastAccess > DASHBOARD_IDLE_MS) {
+				dashboardSnapshots.delete(sub);
+				return;
+			}
+			if (!current.refreshing) {
+				current.refreshing = true;
+				try {
+					const payload = await collectDashboardData({
+						keys: current.keys,
+						requestId: undefined,
+					});
+					current.payload = payload;
+					current.fetchedAt = Date.now();
+				} catch {
+					// Keep serving the last successful live snapshot.
+				} finally {
+					current.refreshing = false;
+				}
+			}
+			scheduleDashboardRefresh(sub);
+		}, DASHBOARD_REFRESH_MS);
+		if (typeof timer.unref === "function") timer.unref();
+		snapshot.timer = timer;
+	};
+
 	app.post("/api/dashboard", requireAuth, async (req, res) => {
 		if (!UserDetails) return dbUnavailable(res, "Customers");
 		const identity = getIdentity(req);
@@ -1447,7 +1592,44 @@ export function createApp({
 			req.body && typeof req.body === "object" && !Array.isArray(req.body)
 				? req.body
 				: {};
+		const normalizedBodyEmail = normalizeEmail(body.email);
+		if (
+			body.email &&
+			identity.email &&
+			normalizedBodyEmail !== normalizeEmail(identity.email)
+		) {
+			return res.status(403).json({ error: "Email mismatch" });
+		}
+		if (identity.email && !identity.emailVerified) {
+			return res.status(403).json({ error: "Email not verified" });
+		}
+
 		const dashboardStartedAt = performance.now();
+		const cached = dashboardCacheEnabled
+			? dashboardSnapshots.get(identity.sub)
+			: null;
+		if (cached) {
+			const age = Date.now() - cached.fetchedAt;
+			if (age <= DASHBOARD_FRESH_MS || age <= DASHBOARD_STALE_MS) {
+				cached.lastAccess = Date.now();
+				if (age > DASHBOARD_FRESH_MS) {
+					scheduleDashboardRefresh(identity.sub);
+				}
+				res.setHeader(
+					"Server-Timing",
+					`cache;dur=${Math.round(
+						performance.now() - dashboardStartedAt
+					)}`
+				);
+				res.setHeader(
+					"X-Dashboard-Cache",
+					age <= DASHBOARD_FRESH_MS ? "HIT" : "STALE"
+				);
+				return res.json(cached.payload);
+			}
+			deleteDashboardSnapshot(identity.sub);
+		}
+
 		try {
 			const synced = await syncAuth0Identity(identity, body);
 			if (synced.status === 401) {
@@ -1470,80 +1652,22 @@ export function createApp({
 					});
 				}
 			}
-			const missingKeysError = "Alpaca keys are required";
-			const client = keys
-				? clientFactory({
-						keyId: keys.apiKey,
-						secretKey: keys.apiSecretKey,
-						paper: cfg.alpacaPaper !== false,
-				  })
-				: null;
-			const fetchAlpaca = (loader) =>
-				Promise.resolve()
-					.then(loader)
-					.then((data) => ({ data }))
-					.catch((error) => {
-						const status =
-							error?.response?.status ?? error?.status;
-						log.warn("Alpaca request failed", {
-							requestId: req.requestId,
-							status:
-								typeof status === "number"
-									? status
-									: undefined,
-						});
-						return { error: "Alpaca request failed" };
-					});
-			const sentimentPromise = sentimentService
-				.getSentiment("SPY")
-				.then((score) => ({ score }))
-				.catch((error) => ({
-					error:
-						error?.publicMessage ||
-						error?.message ||
-						"Sentiment request failed",
-				}));
-			const [
-				accountResult,
-				clockResult,
-				historyResult,
-				activitiesResult,
-				sentimentResult,
-			] = await Promise.all([
-				client
-					? fetchAlpaca(() => client.getAccount())
-					: { error: missingKeysError },
-				client
-					? fetchAlpaca(() => client.getClock())
-					: { error: missingKeysError },
-				client
-					? fetchAlpaca(() =>
-							client.getPortfolioHistory({
-								period: "1M",
-								timeframe: "1D",
-							})
-					  )
-					: { error: missingKeysError },
-				client
-					? fetchAlpaca(() =>
-							client.getAccountActivities({
-								activityTypes: "FILL",
-								pageSize: 5,
-								direction: "desc",
-							})
-					  )
-					: { error: missingKeysError },
-				sentimentPromise,
-			]);
-			const errors = {};
-			if (accountResult.error) errors.account = accountResult.error;
-			if (clockResult.error) errors.clock = clockResult.error;
-			if (historyResult.error)
-				errors.portfolioHistory = historyResult.error;
-			if (activitiesResult.error)
-				errors.activities = activitiesResult.error;
-			if (sentimentResult.error)
-				errors.sentiment = sentimentResult.error;
+			const payload = await collectDashboardData({
+				keys,
+				requestId: req.requestId,
+			});
+			if (dashboardCacheEnabled) {
+				const snapshot = {
+					payload,
+					keys,
+					fetchedAt: Date.now(),
+					lastAccess: Date.now(),
+					refreshing: false,
+					timer: null,
+				};
+				dashboardSnapshots.set(identity.sub, snapshot);
+				scheduleDashboardRefresh(identity.sub);
+			}
 			const dataFinishedAt = performance.now();
 			res.setHeader(
 				"Server-Timing",
@@ -1555,20 +1679,7 @@ export function createApp({
 					dataFinishedAt - dashboardStartedAt
 				)}`
 			);
-			return res.json({
-				success: true,
-				account: accountResult.data ?? null,
-				clock: clockResult.data ?? null,
-				portfolioHistory: historyResult.data ?? null,
-				activities: Array.isArray(activitiesResult.data)
-					? activitiesResult.data
-					: activitiesResult.data ?? null,
-				sentiment:
-					typeof sentimentResult.score === "number"
-						? sentimentResult.score
-						: null,
-				errors,
-			});
+			return res.json(payload);
 		} catch (error) {
 			logRouteError(req, "Error loading dashboard", error);
 			return res

@@ -144,7 +144,14 @@ test("/api/dashboard returns live account, clock, history, activities and sentim
 		keyId: "key-a",
 	});
 	assert.deepEqual(res.body.activities, [
-		{ activity: {}, keyId: "key-a" },
+		{
+			activity: {
+				activityTypes: "FILL",
+				pageSize: 5,
+				direction: "desc",
+			},
+			keyId: "key-a",
+		},
 	]);
 	assert.equal(typeof res.body.sentiment, "number");
 	assert.ok(res.body.sentiment > 0 && res.body.sentiment <= 1);
@@ -239,4 +246,30 @@ test("/api/dashboard surfaces identity sync failures", async () => {
 		.send({});
 	assert.equal(unverified.status, 403);
 	assert.deepEqual(unverified.body, { error: "Email not verified" });
+});
+
+test("/api/dashboard caches the live snapshot briefly in production", async () => {
+	const { app, factoryCalls, fetchCalls } = makeApp({
+		configOverrides: { nodeEnv: "production", dashboardCache: true },
+	});
+	const auth = ["Authorization", `Bearer ${token()}`];
+	const first = await request(app)
+		.post("/api/dashboard")
+		.set(...auth)
+		.send({});
+	assert.equal(first.status, 200);
+	assert.equal(first.headers["x-dashboard-cache"], undefined);
+	assert.equal(factoryCalls.length, 1);
+	assert.equal(fetchCalls.length, 1);
+
+	const second = await request(app)
+		.post("/api/dashboard")
+		.set(...auth)
+		.send({});
+	assert.equal(second.status, 200);
+	assert.equal(second.headers["x-dashboard-cache"], "HIT");
+	assert.deepEqual(second.body, first.body);
+	assert.equal(factoryCalls.length, 1);
+	assert.equal(fetchCalls.length, 1);
+	assert.ok(second.headers["server-timing"].includes("cache"));
 });
