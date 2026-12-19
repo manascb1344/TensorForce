@@ -64,6 +64,7 @@ export function getConfig(env = process.env) {
 		finnhubApiKey: (env.FINNHUB_API_KEY || "").trim(),
 		fmpApiKey: (env.FMP_API_KEY || "").trim(),
 		upstreamTimeoutMs: parseNumber(env.UPSTREAM_TIMEOUT_MS, 8000),
+		marketCacheTtlMs: parseNumber(env.MARKET_CACHE_TTL_MS, 30000),
 		logLevel: (env.LOG_LEVEL || "info").toLowerCase(),
 		logBodies: parseBool(env.LOG_BODIES, false),
 		metricsEnabled: parseBool(env.METRICS_ENABLED, true),
