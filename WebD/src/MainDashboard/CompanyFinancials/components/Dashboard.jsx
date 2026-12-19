@@ -35,7 +35,7 @@ const Dashboard = () => {
 	};
 
 	return (
-		<div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 md:p-6">
+		<div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:gap-6 md:p-6">
 			<PageHeader
 				title={stockSymbol}
 				description={
@@ -47,11 +47,11 @@ const Dashboard = () => {
 
 			<Header name={name} />
 
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-				<div className="min-w-0 lg:col-span-2">
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+				<div className="min-w-0">
 					<Chart />
 				</div>
-				<div className="flex min-w-0 flex-col gap-6">
+				<div className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-2 lg:flex lg:flex-col">
 					{quoteError ? (
 						<StateMessage
 							state="error"
@@ -78,7 +78,10 @@ const Dashboard = () => {
 							onRetry={retryAll}
 						/>
 					) : detailsLoading ? (
-						<StateMessage state="loading" title="Loading company details" />
+						<StateMessage
+							state="loading"
+							title="Loading company details"
+						/>
 					) : (
 						<Details details={profile} />
 					)}

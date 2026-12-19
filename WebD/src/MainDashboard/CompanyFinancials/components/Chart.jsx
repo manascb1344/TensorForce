@@ -11,7 +11,7 @@ const Chart = () => {
 		<TradingViewEmbed
 			symbol={stockSymbol}
 			theme={currentMode === "Light" ? "light" : "dark"}
-			height={480}
+			height={520}
 			title={`${stockSymbol} chart`}
 		/>
 	);

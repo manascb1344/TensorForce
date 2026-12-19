@@ -9,33 +9,49 @@ const Overview = ({ symbol, price, change, changePercent, currency: currencyCode
 	const positive = hasChange
 		? Number(change) >= 0
 		: hasPercent
-		? Number(changePercent) >= 0
-		: true;
-	const tone = hasChange || hasPercent ? (positive ? "text-positive" : "text-negative") : "text-secondary";
+			? Number(changePercent) >= 0
+			: true;
+	const hasMovement = hasChange || hasPercent;
+	const tone = hasMovement
+		? positive
+			? "text-positive"
+			: "text-negative"
+		: "text-secondary";
+	const toneSurface = hasMovement
+		? positive
+			? "border-[color-mix(in_srgb,var(--color-positive)_40%,var(--color-line))] bg-[color-mix(in_srgb,var(--color-positive)_12%,transparent)]"
+			: "border-[color-mix(in_srgb,var(--color-negative)_40%,var(--color-line))] bg-[color-mix(in_srgb,var(--color-negative)_12%,transparent)]"
+		: "border-line bg-deep";
 
 	return (
-		<Card className="flex min-h-[120px] flex-col justify-center">
-			<div className="flex min-w-0 flex-wrap items-baseline justify-between gap-3">
-				<div className="min-w-0">
-					<p className="font-mono text-sm text-secondary">{symbol || "n/a"}</p>
-					<p className="mt-1 flex items-baseline gap-2">
-						<span className="font-mono text-3xl font-semibold text-fg xl:text-4xl">
-							{price === null || price === undefined || price === ""
-								? "n/a"
-								: currency(price, { currency: currencyCode || "USD" })}
-						</span>
-						{currencyCode && (
-							<span className="text-xs text-muted">{currencyCode}</span>
-						)}
-					</p>
-				</div>
-				<p className={`font-mono text-sm ${tone}`}>
-					{hasChange ? signed(change, { currency: currencyCode || "USD" }) : "n/a"}
-					{hasPercent && (
-						<span className="ml-2">({percent(changePercent / 100, { signed: true })})</span>
-					)}
-				</p>
+		<Card className="flex flex-col gap-4">
+			<div className="flex items-center justify-between gap-3">
+				<span className="font-mono text-xs font-medium tracking-[0.16em] text-secondary">
+					{symbol || "n/a"}
+				</span>
+				{currencyCode && (
+					<span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+						{currencyCode}
+					</span>
+				)}
 			</div>
+			<p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+				<span className="num font-mono text-4xl font-semibold leading-none tracking-tight text-fg xl:text-[2.75rem]">
+					{price === null || price === undefined || price === ""
+						? "n/a"
+						: currency(price, { currency: currencyCode || "USD" })}
+				</span>
+			</p>
+			<p
+				className={`inline-flex w-fit max-w-full flex-wrap items-baseline rounded-md border px-2.5 py-1 font-mono text-sm font-medium ${tone} ${toneSurface}`}
+			>
+				{hasChange ? signed(change, { currency: currencyCode || "USD" }) : "n/a"}
+				{hasPercent && (
+					<span className="ml-2">
+						({percent(changePercent / 100, { signed: true })})
+					</span>
+				)}
+			</p>
 		</Card>
 	);
 };

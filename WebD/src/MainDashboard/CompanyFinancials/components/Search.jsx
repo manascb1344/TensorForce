@@ -194,7 +194,7 @@ const Search = () => {
 					aria-autocomplete="list"
 					aria-controls="stock-search-listbox"
 					autoComplete="off"
-					className={`${controlClasses} pr-16`}
+					className={`${controlClasses} pr-16 transition-colors duration-150 ease-out hover:border-muted`}
 				/>
 				<div className="absolute right-2 top-0 flex h-10 items-center gap-1">
 					{searching && <Loader size="sm" />}

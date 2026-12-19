@@ -26,10 +26,10 @@ const Details = ({ details = {} }) => (
 				return (
 					<div
 						key={key}
-						className="flex items-center justify-between gap-4 py-2.5 text-sm first:pt-0 last:pb-0"
+						className="flex items-baseline justify-between gap-4 py-2.5 text-sm first:pt-0 last:pb-0"
 					>
-						<dt className="text-secondary">{label}</dt>
-						<dd className="min-w-0 truncate text-right font-mono font-medium text-fg">
+						<dt className="shrink-0 text-secondary">{label}</dt>
+						<dd className="min-w-0 break-words text-right font-mono font-medium text-fg">
 							{display}
 						</dd>
 					</div>
