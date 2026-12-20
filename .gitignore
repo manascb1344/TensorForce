@@ -33,15 +33,13 @@ venv/
 *.pkl
 *.joblib
 *.pb
-ML/ManasTest/models/
-ML/ManasTest/checkpoint.txt
-ML/model1/model_experiments/
-ML/model1/tuner_results/
-ML/model1/normalized_output.csv
-ML/model1/processed_data.csv
-ML/model1/reshaped_output.csv
+ML/models/
+ML/**/checkpoint.txt
+ML/notebooks/*.csv
+ML/notebooks/*.svg
 
 # Worktrees and editor/OS files
+.slim/deepwork/
 .worktrees/
 .DS_Store
 .idea/

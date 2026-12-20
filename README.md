@@ -154,7 +154,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Model weights (`*.h5`), SavedModels, tuner results and generated CSVs are regenerable outputs and are not committed. Train models with `ML/ManasTest/h5create.py`.
+Model weights (`*.h5`), scalers, SavedModels, tuner results and generated CSVs are regenerable outputs and are not committed. Train models with `python -m tensorforce_ml train` from `ML/` (see [ML/README.md](ML/README.md)).
 
 ### Containerization & Deployment
 
@@ -183,15 +183,19 @@ The API listens on `http://localhost:5000` (`GET /health` for a health check). T
 ### Machine Learning
 
 ```bash
-# Sentiment API used by the dashboard (port 5050)
-cd ML/News && python app.py
+cd ML
 
-# Bulk-train Nifty-500 symbol models into ML/ManasTest/models/
-cd ML/ManasTest && python h5create.py
+# Sentiment API (port 5050)
+python -m tensorforce_ml serve-sentiment
 
-# Serve predictions (port 5001 by default)
-cd ML/ManasTest && python Deploy.py
+# Bulk-train Nifty-500 symbol models into ML/models/
+python -m tensorforce_ml train
+
+# Serve predictions and signals (port 5001 by default)
+python -m tensorforce_ml serve-predict
 ```
+
+Full ML CLI reference and package layout: [ML/README.md](ML/README.md).
 
 ML syntax check and unit tests: `python -m compileall -q ML`, `python -m pytest ML/tests -q`.
 

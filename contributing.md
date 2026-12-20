@@ -85,11 +85,8 @@ We welcome suggestions for new features or improvements. Please open an issue on
 
 ## Style Guides
 
-- **JavaScript/React:** Follow the repository ESLint configuration (`yarn lint`); prefer function components and hooks.
-- **Python:** Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/).
-
-- **JavaScript/React:** Follow the [Airbnb JavaScript Style Guide](https://github.com/airbnb/javascript).
-- **Python:** Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/).
+- **JavaScript/React:** Follow the repository ESLint configuration (`yarn lint`); prefer function components and hooks; follow the [Airbnb JavaScript Style Guide](https://github.com/airbnb/javascript).
+- **Python:** Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/). ML commands use the package CLI from `ML/` (`python -m tensorforce_ml --help`).
 
 ## License
 

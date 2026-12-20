@@ -20,7 +20,7 @@ deploy/
   k8s/overlays/prod/          # Production overlay pointing at GHCR images
 .github/workflows/ci.yml      # Tests + compose validation + Docker build matrix
 .github/workflows/cd.yml      # GHCR publish + gated Kubernetes deploy + rollback
-ML/News/requirements-runtime.txt # Slim runtime dependency manifest for the ML image
+ML/requirements-runtime.txt # Slim runtime dependency manifest for the ML image
 ```
 
 ## Images and Local Builds
@@ -51,10 +51,8 @@ client credentials; never bake server secrets into the frontend. The Dockerfile 
 The ML image uses CPU-only `torch==2.2.0` and pre-downloads
 `distilbert-base-uncased-finetuned-sst-2-english` into `HF_HOME=/app/.cache/huggingface`, then
 sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` for runtime. The image is roughly 1.9 GB and
-the first build can take several minutes. It installs the slim `ML/News/requirements-runtime.txt`
-manifest rather than the legacy 172-line `ML/News/requirements.txt` (which contains an
-unresolvable `timedelta==2020.12.3` pin and CUDA/desktop dependencies); fixing that legacy file
-is a separate follow-up.
+the first build can take several minutes. It installs the slim `ML/requirements-runtime.txt`
+manifest and copies the `ML/tensorforce_ml` package into the image.
 
 ## Local Docker Compose Stack
 
