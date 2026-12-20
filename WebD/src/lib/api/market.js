@@ -59,8 +59,11 @@ export async function getSentiment(symbol = "SPY", options) {
 		"/api/market/sentiment",
 		jsonRequestInit("POST", { symbol: activeSymbol }, activeOptions)
 	);
+	if (data && typeof data === "object" && data.score === null) {
+		return null;
+	}
 	const score = Number(data?.score);
-	if (!Number.isFinite(score)) {
+	if (!Number.isFinite(score) || data?.score === undefined || data?.score === "") {
 		throw new ApiError({
 			status: null,
 			data: data ?? null,

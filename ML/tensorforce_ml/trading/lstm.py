@@ -26,6 +26,16 @@ def build_sequences(
     )
 
 
+def latest_sequence(closes: np.ndarray, lookback: int = LOOKBACK) -> np.ndarray:
+    """Return the inference window ending at the most recent close."""
+    values = np.asarray(closes, dtype=np.float32).reshape(-1)
+    if len(values) < lookback:
+        return np.empty((0, lookback, 1), dtype=np.float32)
+    history = values[-lookback:]
+    base = history[0] if history[0] else 1.0
+    return (history / base - 1.0).astype(np.float32)[None, :, None]
+
+
 def build_model(hidden_size: int = 64, num_layers: int = 2):
     import torch.nn as nn
 

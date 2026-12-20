@@ -28,14 +28,15 @@ def download_prices(
     end: str | None = None,
     period: str | None = None,
     interval: str = "1d",
+    auto_adjust: bool = True,
 ) -> pd.DataFrame:
-    """Download OHLCV history for one symbol from Yahoo Finance."""
+    """Download adjusted OHLCV history for one symbol from Yahoo Finance."""
     import yfinance as yf
 
     options: dict[str, object] = {
         "interval": interval,
         "progress": False,
-        "auto_adjust": False,
+        "auto_adjust": auto_adjust,
     }
     if period:
         options["period"] = period

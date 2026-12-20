@@ -64,7 +64,7 @@ jobs:
           cache-dependency-path: ML/requirements-dev.txt
       - run: python -m compileall -q ML
       - run: pip install -r ML/requirements-dev.txt
-      - run: python -m pytest ML/tests -q
+      - run: python -m pytest ML/tests -q --cov=ML/tensorforce_ml --cov-report=term-missing --cov-fail-under=85
 
   compose:
     name: Docker Compose config

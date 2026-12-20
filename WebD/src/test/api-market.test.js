@@ -177,6 +177,16 @@ describe("market proxy client", () => {
 		expect(JSON.parse(init.body)).toEqual({ symbol: "SPY" });
 	});
 
+	it("returns null when the backend has no analyzable sentiment", async () => {
+		installAuth();
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValue(mockResponse({ symbol: "SPY", score: null }));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(api.getSentiment("SPY")).resolves.toBeNull();
+	});
+
 	it("rejects malformed sentiment responses with a canonical ApiError", async () => {
 		installAuth();
 		const fetchMock = vi

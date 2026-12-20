@@ -43,10 +43,12 @@ const APP_DEFAULTS = {
 	apiKeyEncryptionKey: "",
 	keyId: "v1",
 	alpacaPaper: true,
+	mlServiceToken: "",
 	corsOrigins: [],
 };
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+const DASHBOARD_SYMBOL_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 const KEY_PROJECTION = {
 	"user.user_id": 1,
@@ -191,7 +193,9 @@ export function createApp({
 		if (captureBodies) {
 			const originalJson = res.json.bind(res);
 			res.json = (body) => {
-				responseBody = body;
+				if (!req.path?.startsWith("/api/internal/")) {
+					responseBody = body;
+				}
 				return originalJson(body);
 			};
 		}
@@ -304,6 +308,76 @@ export function createApp({
 			doc,
 			entry,
 		};
+	};
+
+	const resolveBuyerUserEntry = async (buyer, modelId) => {
+		let fingerprint =
+			typeof buyer.apiKeyFingerprint === "string"
+				? buyer.apiKeyFingerprint
+				: "";
+		if (!fingerprint && buyer.apiKey && encryptionKey) {
+			try {
+				const plainApiKey = decryptSecret(buyer.apiKey, {
+					key: encryptionKey,
+					aad: `buyer:${modelId}:apiKey`,
+					allowLegacyPlaintext,
+				});
+				fingerprint = secretFingerprint(plainApiKey, encryptionKey);
+			} catch {
+				fingerprint = "";
+			}
+		}
+		const buyerEmail = normalizeEmail(buyer.email);
+		const lookups = [];
+		if (buyer.userId !== undefined && buyer.userId !== null) {
+			lookups.push({
+				filter: { "user.user_id": buyer.userId },
+				matcher: (entry) =>
+					Number(entry.user_id) === Number(buyer.userId),
+			});
+		}
+		if (buyerEmail) {
+			lookups.push({
+				filter: { "user.email": buyerEmail },
+				matcher: (entry) =>
+					normalizeEmail(entry.email) === buyerEmail,
+			});
+		}
+		if (fingerprint) {
+			lookups.push({
+				filter: { "user.apiKeyFingerprint": fingerprint },
+				matcher: (entry) => entry.apiKeyFingerprint === fingerprint,
+			});
+		}
+		for (const lookup of lookups) {
+			const doc = await UserDetails.findOne(
+				lookup.filter,
+				KEY_PROJECTION
+			);
+			if (!doc) continue;
+			const entry = pickUserEntry(doc, lookup.matcher);
+			if (!entry) continue;
+			const decrypted = decryptKeysForEntry(entry);
+			if (!decrypted.apiKey || !decrypted.apiSecretKey) continue;
+			return {
+				userId: entry.user_id,
+				email: normalizeEmail(entry.email) || buyerEmail,
+				apiKey: decrypted.apiKey,
+				apiSecretKey: decrypted.apiSecretKey,
+			};
+		}
+		return null;
+	};
+
+	const requireMlServiceToken = (req, res, next) => {
+		const supplied =
+			typeof req.get("x-ml-service-token") === "string"
+				? req.get("x-ml-service-token")
+				: "";
+		if (!cfg.mlServiceToken || !safeEqual(supplied, cfg.mlServiceToken)) {
+			return sendError(res, 401, "Unauthorized");
+		}
+		return next();
 	};
 
 	const authorizeAuthUser = async (identity, targetEmail) => {
@@ -943,6 +1017,12 @@ export function createApp({
 						apiKeyFingerprint: fingerprint,
 						purchasedAt: new Date(),
 					};
+					if (
+						entry.user_id !== undefined &&
+						entry.user_id !== null
+					) {
+						buyerEntry.userId = entry.user_id;
+					}
 					if (buyerEmail) buyerEntry.email = buyerEmail;
 					const model = await ModelDetails.findOneAndUpdate(
 						{ model_id: modelId },
@@ -1345,6 +1425,61 @@ export function createApp({
 		}
 	});
 
+	app.get(
+		"/api/internal/buyer-credentials/:model_id",
+		requireMlServiceToken,
+		async (req, res) => {
+			if (!UserDetails) return dbUnavailable(res, "Customers");
+			if (!ModelDetails) return dbUnavailable(res, "Models");
+			const modelId = Number(req.params.model_id);
+			if (!Number.isInteger(modelId) || modelId <= 0) {
+				return sendError(res, 400, "Invalid model id");
+			}
+			try {
+				const model = await ModelDetails.findOne(
+					{ model_id: modelId },
+					{ buyers: 1 }
+				);
+				if (!model) {
+					return sendError(res, 404, "Model not found");
+				}
+				const buyers = Array.isArray(model.buyers) ? model.buyers : [];
+				const resolved = [];
+				const unresolved = [];
+				for (let index = 0; index < buyers.length; index += 1) {
+					const buyer = buyers[index] || {};
+					try {
+						const match = await resolveBuyerUserEntry(buyer, modelId);
+						if (!match) {
+							unresolved.push({
+								index,
+								reason: "Buyer keys could not be resolved",
+							});
+							continue;
+						}
+						resolved.push({
+							index,
+							userId: match.userId,
+							email: match.email,
+							apiKey: match.apiKey,
+							apiSecretKey: match.apiSecretKey,
+						});
+					} catch {
+						unresolved.push({
+							index,
+							reason: "Buyer keys could not be decrypted",
+						});
+					}
+				}
+				res.setHeader("Cache-Control", "no-store");
+				return res.json({ modelId, buyers: resolved, unresolved });
+			} catch (error) {
+				logRouteError(req, "Error resolving buyer credentials", error);
+				return sendError(res, 500, "Internal Server Error");
+			}
+		}
+	);
+
 	const alpacaRouter = createAlpacaRouter({
 		config: cfg,
 		resolveUserKeys,
@@ -1390,7 +1525,7 @@ export function createApp({
 		dashboardSnapshots.delete(sub);
 	};
 
-	const collectDashboardData = async ({ keys, requestId }) => {
+	const collectDashboardData = async ({ keys, requestId, symbol = "SPY" }) => {
 		const errors = {};
 		const client = keys
 			? clientFactory({
@@ -1414,8 +1549,8 @@ export function createApp({
 				});
 		const missingKeysError = "Alpaca keys are required";
 		const sentimentPromise = sentimentService
-			.getSentiment("SPY")
-			.then((score) => ({ score }))
+			.getSentiment(symbol)
+			.then((summary) => ({ summary }))
 			.catch((error) => ({
 				error:
 					error?.publicMessage ||
@@ -1462,6 +1597,7 @@ export function createApp({
 			errors.activities = activitiesResult.error;
 		if (sentimentResult.error)
 			errors.sentiment = sentimentResult.error;
+		const sentimentSummary = sentimentResult.summary ?? null;
 		return {
 			success: true,
 			account: accountResult.data ?? null,
@@ -1471,9 +1607,10 @@ export function createApp({
 				? activitiesResult.data
 				: activitiesResult.data ?? null,
 			sentiment:
-				typeof sentimentResult.score === "number"
-					? sentimentResult.score
+				typeof sentimentSummary?.score === "number"
+					? sentimentSummary.score
 					: null,
+			sentimentMeta: sentimentSummary,
 			errors,
 		};
 	};
@@ -1534,8 +1671,16 @@ export function createApp({
 			return res.status(403).json({ error: "Email not verified" });
 		}
 
+		const requestedSymbol =
+			typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
+		const symbol = requestedSymbol || "SPY";
+		if (!DASHBOARD_SYMBOL_PATTERN.test(symbol)) {
+			return sendError(res, 400, "Invalid symbol");
+		}
+		const useDashboardSnapshot = dashboardCacheEnabled && symbol === "SPY";
+
 		const dashboardStartedAt = performance.now();
-		const cached = dashboardCacheEnabled
+		const cached = useDashboardSnapshot
 			? dashboardSnapshots.get(identity.sub)
 			: null;
 		if (cached) {
@@ -1585,8 +1730,9 @@ export function createApp({
 			const payload = await collectDashboardData({
 				keys,
 				requestId: req.requestId,
+				symbol,
 			});
-			if (dashboardCacheEnabled) {
+			if (useDashboardSnapshot) {
 				const snapshot = {
 					payload,
 					keys,

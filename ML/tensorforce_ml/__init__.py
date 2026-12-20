@@ -3,6 +3,7 @@
 from .features import (
     FEATURE_COLUMNS,
     add_features,
+    direction_labels,
     feature_matrix,
     signal_from_probability,
 )
@@ -10,6 +11,7 @@ from .features import (
 __all__ = [
     "FEATURE_COLUMNS",
     "add_features",
+    "direction_labels",
     "feature_matrix",
     "signal_from_probability",
 ]

@@ -71,9 +71,11 @@ def compute_metrics(
     annual_volatility = float(portfolio.std() * np.sqrt(timeframe))
     sharpe = annual_return / annual_volatility if annual_volatility else 0.0
 
-    downside = portfolio[portfolio < 0]
+    downside = np.minimum(portfolio.to_numpy(), 0.0)
     downside_volatility = (
-        float(downside.std() * np.sqrt(timeframe)) if len(downside) > 1 else 0.0
+        float(np.sqrt(np.mean(downside**2)) * np.sqrt(timeframe))
+        if len(downside) > 0
+        else 0.0
     )
     sortino = annual_return / downside_volatility if downside_volatility else 0.0
 
@@ -83,11 +85,14 @@ def compute_metrics(
     time_underwater = float((drawdown < 0).mean())
 
     rng = np.random.default_rng(seed)
-    simulated = rng.normal(annual_return, annual_volatility, simulations)
+    sample = portfolio.to_numpy()
+    simulated = rng.choice(sample, size=simulations, replace=True)
     cutoff = float(np.quantile(simulated, confidence))
     tail = simulated[simulated <= cutoff]
-    value_at_risk = float(-cutoff)
-    conditional_value_at_risk = float(-tail.mean()) if tail.size else value_at_risk
+    value_at_risk = max(0.0, float(-cutoff))
+    conditional_value_at_risk = (
+        max(value_at_risk, float(-tail.mean())) if tail.size else value_at_risk
+    )
 
     beta = alpha = None
     if benchmark is not None:
@@ -174,20 +179,22 @@ def backtest_static_portfolio(
 
     contributions = None
     if risk_contribution:
-        bench_series = _as_returns_series(bench)
+        portfolio_variance = float(portfolio.var(ddof=1)) if len(portfolio) > 1 else 0.0
         raw = []
         for column in frame.columns:
             joined = pd.concat(
-                [frame[column].rename("asset"), bench_series.rename("bench")],
+                [frame[column].rename("asset"), portfolio.rename("portfolio")],
                 axis=1,
             ).dropna()
-            covariance = np.cov(joined["asset"], joined["bench"], ddof=1)
-            beta = covariance[0, 1] / covariance[1, 1] if covariance[1, 1] else 0.0
-            raw.append(beta * weight_array[len(raw)])
-        total = float(np.sum(raw))
+            if len(joined) > 1 and portfolio_variance:
+                covariance = np.cov(joined["asset"], joined["portfolio"], ddof=1)
+                raw.append(
+                    weight_array[len(raw)] * covariance[0, 1] / portfolio_variance
+                )
+            else:
+                raw.append(0.0)
         contributions = {
-            str(column): float(value / total) if total else 0.0
-            for column, value in zip(frame.columns, raw)
+            str(column): float(value) for column, value in zip(frame.columns, raw)
         }
         metrics = replace(metrics, risk_contribution=contributions)
 
@@ -230,7 +237,7 @@ def backtest_tpsl_portfolio(
 
     average_duration = None
     if "duration" in trades:
-        durations = trades["duration"]
+        durations = trades["duration"].dropna()
         nonzero = durations[durations != pd.Timedelta(0)]
         if not nonzero.empty:
             seconds = round(nonzero.mean().total_seconds())

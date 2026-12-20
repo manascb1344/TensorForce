@@ -4,7 +4,7 @@ import express from "express";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { getConfig, validateConfig } from "../config.js";
-import { createMarketRouter } from "../market.js";
+import { createMarketRouter, sentimentLabel, summarizeSentimentArticles } from "../market.js";
 import {
 	createCaptureLogger,
 	createJwksFixture,
@@ -275,15 +275,81 @@ test("POST /api/market/sentiment computes live Finnhub news sentiment", async ()
 	assert.equal(cached.body.score, res.body.score);
 	assert.equal(calls.length, 1);
 
-	for (const payload of [[], [{ headline: "   ", summary: "" }], { nope: true }]) {
+	for (const payload of [[], [{ headline: "   ", summary: "" }]]) {
 		const empty = marketApp({ responder: () => jsonResponse(200, payload) });
 		const bad = await request(empty.app)
 			.post("/api/market/sentiment")
 			.set(...bearer())
 			.send({ symbol: "AAPL" });
-		assert.equal(bad.status, 502);
-		assert.deepEqual(bad.body, { error: "Sentiment request failed" });
+		assert.equal(bad.status, 200);
+		assert.equal(bad.body.symbol, "AAPL");
+		assert.equal(bad.body.score, null);
+		assert.equal(bad.body.label, "Unavailable");
+		assert.equal(bad.body.articleCount, 0);
 	}
+
+	const malformed = marketApp({
+		responder: () => jsonResponse(200, { nope: true }),
+	});
+	const malformedRes = await request(malformed.app)
+		.post("/api/market/sentiment")
+		.set(...bearer())
+		.send({ symbol: "AAPL" });
+	assert.equal(malformedRes.status, 502);
+	assert.deepEqual(malformedRes.body, { error: "Sentiment request failed" });
+});
+
+test("sentiment summary keeps neutral articles, dedupes headlines and weights recency", () => {
+	assert.equal(sentimentLabel(0.2), "Negative");
+	assert.equal(sentimentLabel(0.4), "Neutral");
+	assert.equal(sentimentLabel(0.6), "Positive");
+	assert.equal(sentimentLabel(null), "Unavailable");
+
+	const analyzer = {
+		analyze(text) {
+			if (text.includes("good")) return { comparative: 1, score: 1 };
+			if (text.includes("bad")) return { comparative: -1, score: -1 };
+			return { comparative: 0, score: 0 };
+		},
+	};
+	const nowMs = Date.UTC(2026, 11, 20);
+	const recent = Math.floor(nowMs / 1000);
+	const old = Math.floor((nowMs - 14 * 24 * 60 * 60 * 1000) / 1000);
+
+	const neutral = summarizeSentimentArticles(
+		[
+			{ datetime: recent, headline: "Company holds annual meeting" },
+			{ datetime: recent, headline: "  Company   holds ANNUAL meeting " },
+		],
+		analyzer,
+		undefined,
+		nowMs
+	);
+	assert.equal(neutral.articleCount, 1);
+	assert.equal(neutral.score, 0.5);
+	assert.equal(neutral.label, "Neutral");
+
+	const mixed = summarizeSentimentArticles(
+		[
+			{ datetime: recent, headline: "good outcome" },
+			{ datetime: recent, headline: "neutral event" },
+		],
+		analyzer,
+		undefined,
+		nowMs
+	);
+	assert.equal(mixed.score, 0.75);
+
+	const weighted = summarizeSentimentArticles(
+		[
+			{ datetime: recent, headline: "good outcome" },
+			{ datetime: old, headline: "bad outcome" },
+		],
+		analyzer,
+		undefined,
+		nowMs
+	);
+	assert.ok(weighted.score > 0.5 && weighted.score < 1);
 });
 
 test("market routes validate symbols and search queries before upstream calls", async () => {

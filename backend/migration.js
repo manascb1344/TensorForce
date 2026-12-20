@@ -59,10 +59,13 @@ export async function migrateKeys({
 		modelDocumentsScanned: 0,
 		modelDocumentsChanged: 0,
 		buyersConverted: 0,
+		buyersLinked: 0,
 		buyersDeduped: 0,
 	};
 
 	const userDocs = await fetchDocs(UserDetails);
+	const userByFingerprint = new Map();
+	const userByEmail = new Map();
 	for (const doc of userDocs) {
 		summary.userDocumentsScanned += 1;
 		const entries = Array.isArray(doc.user) ? doc.user : [];
@@ -128,6 +131,20 @@ export async function migrateKeys({
 				changed = true;
 			}
 
+			const resolvedFingerprint =
+				updates.apiKeyFingerprint ||
+				entry.apiKeyFingerprint ||
+				(plainApiKey !== undefined
+					? secretFingerprint(plainApiKey, resolvedKey)
+					: undefined);
+			const entryEmail = normalizeEmail(entry.email);
+			if (resolvedFingerprint && entry.user_id !== undefined && entry.user_id !== null) {
+				userByFingerprint.set(String(resolvedFingerprint), entry.user_id);
+			}
+			if (entryEmail && entry.user_id !== undefined && entry.user_id !== null) {
+				userByEmail.set(entryEmail, entry.user_id);
+			}
+
 			if (!changed) continue;
 			summary.userEntriesChanged += 1;
 			if (!apply) continue;
@@ -184,6 +201,27 @@ export async function migrateKeys({
 				next.purchasedAt = buyer.purchasedAt;
 			} else if (legacyChange) {
 				next.purchasedAt = new Date();
+			}
+			let resolvedUserId = buyer.userId;
+			if (
+				(resolvedUserId === undefined || resolvedUserId === null) &&
+				fingerprint &&
+				userByFingerprint.has(String(fingerprint))
+			) {
+				resolvedUserId = userByFingerprint.get(String(fingerprint));
+			}
+			if (
+				(resolvedUserId === undefined || resolvedUserId === null) &&
+				next.email
+			) {
+				const emailMatch = userByEmail.get(normalizeEmail(next.email));
+				if (emailMatch !== undefined) resolvedUserId = emailMatch;
+			}
+			if (resolvedUserId !== undefined && resolvedUserId !== null) {
+				if (buyer.userId === undefined || buyer.userId === null) {
+					summary.buyersLinked += 1;
+				}
+				next.userId = resolvedUserId;
 			}
 
 			const originalKeys = Object.keys(buyer).filter(

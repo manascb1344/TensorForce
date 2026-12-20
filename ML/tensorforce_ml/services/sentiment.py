@@ -13,7 +13,7 @@ DEFAULT_MODEL = "distilbert-base-uncased-finetuned-sst-2-english"
 
 
 class SentimentService:
-    """Score a symbol's recent news headlines in [-1, 1] with caching."""
+    """Score a symbol's recent news headlines in [0, 1] with caching."""
 
     def __init__(
         self,

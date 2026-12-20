@@ -166,6 +166,24 @@ test("/api/dashboard returns live account, clock, history, activities and sentim
 	assert.equal(JSON.stringify(res.body).includes("secret-a"), false);
 });
 
+test("/api/dashboard accepts a custom sentiment symbol and rejects invalid ones", async () => {
+	const { app, fetchCalls } = makeApp();
+	const custom = await request(app)
+		.post("/api/dashboard")
+		.set("Authorization", `Bearer ${token()}`)
+		.send({ symbol: "aapl" });
+	assert.equal(custom.status, 200);
+	assert.equal(typeof custom.body.sentiment, "number");
+	assert.match(fetchCalls.at(-1).url, /symbol=AAPL/);
+
+	const invalid = await request(app)
+		.post("/api/dashboard")
+		.set("Authorization", `Bearer ${token()}`)
+		.send({ symbol: "aa$pl" });
+	assert.equal(invalid.status, 400);
+	assert.deepEqual(invalid.body, { error: "Invalid symbol" });
+});
+
 test("/api/dashboard provisions a new Auth0 identity", async () => {
 	const { app } = makeApp();
 	const res = await request(app)
