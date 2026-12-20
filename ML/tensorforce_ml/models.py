@@ -150,7 +150,6 @@ class PriceDirectionModel:
     @classmethod
     def load(cls, directory: str | Path, symbol: str) -> "PriceDirectionModel":
         import joblib
-        from tensorflow.keras.models import load_model
 
         symbol = validate_symbol(symbol)
         source = Path(directory)
@@ -161,6 +160,8 @@ class PriceDirectionModel:
             raise FileNotFoundError(f"model not found: {model_path}")
         if not scaler_path.exists():
             raise FileNotFoundError(f"scaler not found: {scaler_path}")
+        from tensorflow.keras.models import load_model
+
         metadata = None
         if metadata_path.exists():
             try:

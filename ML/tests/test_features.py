@@ -1,11 +1,13 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from tensorforce_ml.features import (
     FEATURE_COLUMNS,
     add_features,
     direction_labels,
     feature_matrix,
+    load_scaler,
     prepare_split,
     scale_history,
     signal_from_probability,
@@ -86,3 +88,44 @@ def test_feature_matrix_labels_never_exceed_binary_range():
     X, y = feature_matrix(pd.DataFrame({"Close": closes}, index=index))
     assert X.shape[0] == y.shape[0]
     assert set(np.unique(y)).issubset({0.0, 1.0})
+
+
+def test_prepare_split_rejects_short_or_degenerate_frames():
+    with pytest.raises(ValueError, match="not enough rows"):
+        prepare_split(_price_frame(rows=10))
+    with pytest.raises(ValueError, match="train_fraction"):
+        prepare_split(_price_frame(rows=140), train_fraction=1.0)
+    with pytest.raises(ValueError, match="train_fraction"):
+        prepare_split(_price_frame(rows=140), train_fraction=0.0)
+
+
+def test_features_do_not_use_same_row_close():
+    index = pd.date_range("2024-01-01", periods=100, freq="D")
+    base = np.linspace(100.0, 130.0, 100)
+    original = add_features(pd.DataFrame({"Close": base}, index=index))
+    changed = base.copy()
+    changed[-1] = 500.0
+    modified = add_features(pd.DataFrame({"Close": changed}, index=index))
+    assert np.allclose(
+        original[FEATURE_COLUMNS].iloc[-1].to_numpy(),
+        modified[FEATURE_COLUMNS].iloc[-1].to_numpy(),
+    )
+    assert original["returns"].iloc[-1] != modified["returns"].iloc[-1]
+
+
+def test_scale_history_fits_scaler_when_absent():
+    features = add_features(_price_frame(rows=120)).dropna()
+    scaled, scaler = scale_history(features)
+    assert scaled.shape == (len(features), len(FEATURE_COLUMNS))
+    assert hasattr(scaler, "mean_")
+    assert np.allclose(scaled.mean(axis=0), 0.0, atol=1e-9)
+
+
+def test_load_scaler_missing_or_present(tmp_path):
+    import joblib
+
+    assert load_scaler(None) is None
+    assert load_scaler(str(tmp_path / "missing.joblib")) is None
+    target = tmp_path / "scaler.joblib"
+    joblib.dump({"kind": "dummy"}, target)
+    assert load_scaler(str(target)) == {"kind": "dummy"}
