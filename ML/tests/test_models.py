@@ -6,6 +6,8 @@ from tensorforce_ml.models import validate_symbol
 def test_validate_symbol_accepts_tickers():
     assert validate_symbol(" infy.ns ") == "INFY.NS"
     assert validate_symbol("^NSEI") == "^NSEI"
+    assert validate_symbol("M&M") == "M&M"
+    assert validate_symbol("ARE&M") == "ARE&M"
 
 
 @pytest.mark.parametrize("symbol", ["", "../etc", "AAPL/../x", "A" * 40])

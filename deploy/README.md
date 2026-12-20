@@ -183,8 +183,8 @@ The auth-related keys in `backend-secrets` are consumed by the backend after iss
 startup fails closed unless `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `API_KEY_ENCRYPTION_KEY` (32-byte
 base64), and a non-empty `CORS_ORIGINS` are present. Do not set `DEPLOY_ENABLED=true` or deploy the
 production overlay until the Auth0 tenant setup, frontend token/ownership/proxy plumbing
-(#93/#94/#95), the encrypted-key migration (`docs/AUTH.md`), and the SentimentBot update (#98) are
-complete.
+(#93/#94/#95), the encrypted-key migration (`docs/AUTH.md`), and the SentimentBot update (#98, now
+in `ML/tensorforce_ml/trading/strategies.py`) are complete.
 
 ## Kubernetes Manifest Layout
 

@@ -19,7 +19,7 @@ from .features import (
 
 MODEL_SUFFIX = ".h5"
 SCALER_SUFFIX = ".scaler.joblib"
-_SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,32}$")
+_SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=&-]{1,32}$")
 
 
 def validate_symbol(symbol: str) -> str:

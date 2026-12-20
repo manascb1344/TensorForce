@@ -14,6 +14,5 @@
 **/*.keras
 **/*.pkl
 **/*.joblib
-ML/ManasTest/models
-ML/ManasTest/checkpoint.txt
-ML/News/__pycache__
+ML/models
+ML/**/checkpoint.txt

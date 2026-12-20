@@ -7,7 +7,6 @@ need them.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -136,12 +135,13 @@ def run_buyer_strategies() -> None:
     buyers = (document or {}).get("buyers") or []
     strategy_class = _build_sentiment_strategy()
 
-    def run_one(keys: dict) -> None:
+    trader = Trader()
+    for index, keys in enumerate(buyers):
         api_key = keys["apiKey"]
         api_secret = keys["apiSecretKey"]
         broker = Alpaca({"API_KEY": api_key, "API_SECRET": api_secret, "PAPER": True})
         strategy = strategy_class(
-            name="mlstrat",
+            name=f"mlstrat-{index}",
             broker=broker,
             parameters={
                 "symbol": env("SENTIMENT_SYMBOL", "SPY"),
@@ -150,12 +150,8 @@ def run_buyer_strategies() -> None:
                 "api_secret": api_secret,
             },
         )
-        trader = Trader()
         trader.add_strategy(strategy)
-        trader.run_all()
-
-    with ThreadPoolExecutor() as executor:
-        list(executor.map(run_one, buyers))
+    trader.run_all()
 
 
 def _build_lstm_strategy():
