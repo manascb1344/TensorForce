@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pandas as pd
 
 from ..config import env, models_dir as default_models_dir
-from ..models import Prediction, PriceDirectionModel, feature_frame
+from ..models import Prediction, PriceDirectionModel, feature_frame, validate_symbol
 
 
 class PredictionService:
@@ -16,11 +17,17 @@ class PredictionService:
     def __init__(self, models_dir: str | Path | None = None):
         self.models_dir = Path(models_dir) if models_dir else default_models_dir()
         self._models: dict[str, PriceDirectionModel] = {}
+        self._lock = threading.Lock()
 
     def model(self, symbol: str) -> PriceDirectionModel:
-        if symbol not in self._models:
-            self._models[symbol] = PriceDirectionModel.load(self.models_dir, symbol)
-        return self._models[symbol]
+        normalized = validate_symbol(symbol)
+        if normalized not in self._models:
+            with self._lock:
+                if normalized not in self._models:
+                    self._models[normalized] = PriceDirectionModel.load(
+                        self.models_dir, normalized
+                    )
+        return self._models[normalized]
 
     def predict(self, symbol: str, threshold: float = 0.5) -> Prediction:
         features = feature_frame(symbol)
@@ -49,6 +56,13 @@ def create_app(
     app = Flask(__name__)
     service = PredictionService(models_dir)
 
+    def error_response(error):
+        if isinstance(error, ValueError):
+            return jsonify({"error": str(error)}), 400
+        if isinstance(error, FileNotFoundError):
+            return jsonify({"error": str(error)}), 404
+        return jsonify({"error": str(error)}), 500
+
     @app.get("/health")
     def health():
         return jsonify({"status": "ok"})
@@ -60,7 +74,7 @@ def create_app(
         try:
             return jsonify(service.predict(symbol).as_dict())
         except Exception as error:  # noqa: BLE001 - API boundary
-            return jsonify({"error": str(error)}), 500
+            return error_response(error)
 
     @app.get("/get_signals/<symbol>")
     def get_signals(symbol: str):
@@ -68,7 +82,7 @@ def create_app(
             signals = service.signals(symbol)
             return jsonify(signals.to_dict(orient="index"))
         except Exception as error:  # noqa: BLE001 - API boundary
-            return jsonify({"error": str(error)}), 500
+            return error_response(error)
 
     if enable_trading:
 
@@ -79,12 +93,18 @@ def create_app(
             payload = request.get_json(silent=True) or {}
             symbol = _symbol_from_payload(payload, "AAPL")
             try:
+                try:
+                    qty = int(payload.get("qty", 1))
+                except (TypeError, ValueError):
+                    raise ValueError("qty must be a positive integer")
+                if qty <= 0:
+                    raise ValueError("qty must be a positive integer")
                 prediction = service.predict(symbol)
                 side = "buy" if prediction.signal == 1 else "sell"
-                submit_market_order(symbol, side, qty=int(payload.get("qty", 1)))
+                submit_market_order(symbol, side, qty=qty)
                 return jsonify(prediction.as_dict())
             except Exception as error:  # noqa: BLE001 - API boundary
-                return jsonify({"error": str(error)}), 500
+                return error_response(error)
 
     return app
 

@@ -159,11 +159,10 @@ def test_train_model_scales_features_and_calls_fit(monkeypatch):
     recorded = {}
 
     class FitClassifier:
-        def fit(self, scaled, y_train, *, epochs, batch_size, verbose):
+        def fit(self, scaled, y_train, **kwargs):
             recorded["scaled"] = np.asarray(scaled)
             recorded["y"] = np.asarray(y_train)
-            recorded["epochs"] = epochs
-            recorded["batch_size"] = batch_size
+            recorded.update(kwargs)
 
     model = PriceDirectionModel(FitClassifier())
     monkeypatch.setattr(
@@ -177,9 +176,66 @@ def test_train_model_scales_features_and_calls_fit(monkeypatch):
     assert result is model
     assert recorded["epochs"] == 3
     assert recorded["batch_size"] == 2
+    assert recorded["shuffle"] is False
+    assert recorded["validation_split"] == pytest.approx(0.1)
     assert np.allclose(recorded["scaled"].mean(axis=0), 0.0)
     assert recorded["y"].tolist() == [[0.0], [1.0], [1.0]]
     assert model.scaler is not None
+
+
+def test_model_new_builds_regularized_network(monkeypatch):
+    layers = []
+
+    class FakeLayer:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+            layers.append((type(self).__name__, args, kwargs))
+
+    class FakeDense(FakeLayer):
+        pass
+
+    class FakeDropout(FakeLayer):
+        pass
+
+    class FakeSequential:
+        def __init__(self, items):
+            self.items = items
+            self.compiled = None
+
+        def compile(self, **kwargs):
+            self.compiled = kwargs
+
+    tensorflow = types.ModuleType("tensorflow")
+    tensorflow.__path__ = []
+    keras = types.ModuleType("tensorflow.keras")
+    keras.__path__ = []
+    keras_layers = types.ModuleType("tensorflow.keras.layers")
+    keras_layers.Dense = FakeDense
+    keras_layers.Dropout = FakeDropout
+    keras_models = types.ModuleType("tensorflow.keras.models")
+    keras_models.Sequential = FakeSequential
+    keras.layers = keras_layers
+    keras.models = keras_models
+    for name, module in {
+        "tensorflow": tensorflow,
+        "tensorflow.keras": keras,
+        "tensorflow.keras.layers": keras_layers,
+        "tensorflow.keras.models": keras_models,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    model = PriceDirectionModel.new(11)
+    assert isinstance(model.classifier, FakeSequential)
+    assert [name for name, _, _ in layers] == [
+        "FakeDense",
+        "FakeDropout",
+        "FakeDense",
+        "FakeDense",
+    ]
+    assert layers[-1][1][0] == 1
+    assert model.classifier.compiled["loss"] == "binary_crossentropy"
+    assert model.classifier.compiled["metrics"] == ["accuracy"]
 
 
 def test_train_symbol_evaluates_holdout_and_records_metadata(monkeypatch):

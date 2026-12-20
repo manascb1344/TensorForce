@@ -17,7 +17,7 @@ from tensorforce_ml.trading.alpaca import (
     submit_market_order,
 )
 from tensorforce_ml.trading.finbert import FinBertSentiment
-from tensorforce_ml.trading.lstm import build_sequences, train_model
+from tensorforce_ml.trading.lstm import build_sequences, latest_sequence, train_model
 from tensorforce_ml.trading.rf_trader import RandomForestTrader
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -230,6 +230,16 @@ def test_lstm_sequences_short_input_and_labels():
     X, y = build_sequences(np.array([10.0, 11.0, 10.0, 12.0]), lookback=2)
     assert X.shape == (2, 2, 1)
     assert y.tolist() == [0.0, 1.0]
+
+
+def test_lstm_latest_sequence_includes_most_recent_close():
+    closes = np.array([10.0, 12.0, 11.0, 15.0])
+    window = latest_sequence(closes, lookback=3)
+    assert window.shape == (1, 3, 1)
+    expected = closes[-3:].astype(np.float32) / np.float32(closes[-3]) - 1.0
+    assert np.allclose(window[0, :, 0], expected)
+    assert np.isclose(window[0, -1, 0], 15.0 / 12.0 - 1.0)
+    assert latest_sequence(closes, lookback=10).shape == (0, 10, 1)
 
 
 def test_lstm_train_model_steps_with_fake_torch(monkeypatch):

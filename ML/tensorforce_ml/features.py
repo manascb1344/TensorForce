@@ -1,6 +1,6 @@
 """Shared feature engineering and prediction helpers.
 
-Every direction model in this package consumes the same five return/volatility
+Every direction model in this package consumes the same return/volatility
 features and predicts a binary label with a sigmoid head. Predictions are
 probabilities in [0, 1], so signals are derived by thresholding, never by
 comparing the raw probability with 0.
@@ -11,12 +11,21 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+_FEATURE_LAGS = (1, 2, 3, 5)
+_ROLLING_WINDOWS = (5, 15, 60)
+
 FEATURE_COLUMNS = [
     "returns t-1",
+    "returns t-2",
+    "returns t-3",
+    "returns t-5",
+    "mean returns 5",
     "mean returns 15",
     "mean returns 60",
+    "volatility returns 5",
     "volatility returns 15",
     "volatility returns 60",
+    "momentum 20",
 ]
 
 
@@ -38,11 +47,14 @@ def add_features(df: pd.DataFrame, price_col: str = "Close") -> pd.DataFrame:
     if isinstance(prices, pd.DataFrame):
         prices = prices.iloc[:, 0]
     out = prices.pct_change(1).to_frame("returns")
-    out["returns t-1"] = out[["returns"]].shift(1)
-    out["mean returns 15"] = out[["returns"]].rolling(15).mean().shift(1)
-    out["mean returns 60"] = out[["returns"]].rolling(60).mean().shift(1)
-    out["volatility returns 15"] = out[["returns"]].rolling(15).std().shift(1)
-    out["volatility returns 60"] = out[["returns"]].rolling(60).std().shift(1)
+    for lag in _FEATURE_LAGS:
+        out[f"returns t-{lag}"] = out[["returns"]].shift(lag)
+    for window in _ROLLING_WINDOWS:
+        out[f"mean returns {window}"] = out[["returns"]].rolling(window).mean().shift(1)
+        out[f"volatility returns {window}"] = (
+            out[["returns"]].rolling(window).std().shift(1)
+        )
+    out["momentum 20"] = prices.pct_change(20).shift(1)
     return out
 
 

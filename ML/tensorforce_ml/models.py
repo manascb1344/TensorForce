@@ -61,16 +61,22 @@ class PriceDirectionModel:
 
     @classmethod
     def new(cls, input_dim: int) -> "PriceDirectionModel":
-        from tensorflow.keras.layers import Dense
+        from tensorflow.keras.layers import Dense, Dropout
         from tensorflow.keras.models import Sequential
 
         classifier = Sequential(
             [
-                Dense(75, input_shape=(input_dim,), activation="relu"),
+                Dense(128, input_shape=(input_dim,), activation="relu"),
+                Dropout(0.2),
+                Dense(64, activation="relu"),
                 Dense(1, activation="sigmoid"),
             ]
         )
-        classifier.compile(loss="binary_crossentropy", optimizer="adam")
+        classifier.compile(
+            loss="binary_crossentropy",
+            optimizer="adam",
+            metrics=["accuracy"],
+        )
         return cls(classifier, None)
 
     @classmethod
@@ -82,19 +88,22 @@ class PriceDirectionModel:
         epochs: int = 15,
         batch_size: int = 150,
         verbose: int = 0,
+        validation_split: float = 0.1,
     ) -> "PriceDirectionModel":
         from sklearn.preprocessing import StandardScaler
 
         model = cls.new(X_train.shape[1])
         model.scaler = StandardScaler()
         scaled = model.scaler.fit_transform(X_train)
-        model.classifier.fit(
-            scaled,
-            y_train,
-            epochs=epochs,
-            batch_size=batch_size,
-            verbose=verbose,
-        )
+        fit_options: dict[str, object] = {
+            "epochs": epochs,
+            "batch_size": batch_size,
+            "verbose": verbose,
+            "shuffle": False,
+        }
+        if validation_split > 0:
+            fit_options["validation_split"] = validation_split
+        model.classifier.fit(scaled, y_train, **fit_options)
         return model
 
     def _require_scaler(self) -> object:

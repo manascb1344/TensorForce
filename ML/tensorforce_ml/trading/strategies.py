@@ -15,7 +15,7 @@ import pandas as pd
 from ..config import AlpacaCredentials, env, load_dotenv_if_available
 from ..data import download_prices
 from .finbert import FinBertSentiment
-from .lstm import LOOKBACK, build_sequences, train_model
+from .lstm import LOOKBACK, build_sequences, latest_sequence, train_model
 
 
 def _build_sentiment_strategy():
@@ -215,7 +215,9 @@ def _build_lstm_strategy():
             import torch
 
             device = next(model.parameters()).device
-            input_tensor = torch.tensor(X[-1:], dtype=torch.float32).to(device)
+            input_tensor = torch.tensor(
+                latest_sequence(closes, self.lookback_window), dtype=torch.float32
+            ).to(device)
             with torch.no_grad():
                 logit = float(model(input_tensor).item())
             probability = 1.0 / (1.0 + np.exp(-logit))

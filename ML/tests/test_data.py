@@ -45,10 +45,14 @@ def test_download_prices_forwards_options_and_normalizes(monkeypatch):
     assert symbol == "AAPL"
     assert options["interval"] == "1h"
     assert options["progress"] is False
+    assert options["auto_adjust"] is True
     assert options["start"] == "2024-01-01"
     assert options["end"] == "2024-02-01"
     assert "period" not in options
     assert list(normalized.columns) == ["Close", "Open"]
+
+    download_prices("AAPL", auto_adjust=False)
+    assert calls[-1][1]["auto_adjust"] is False
 
 
 def test_download_prices_period_overrides_dates(monkeypatch):

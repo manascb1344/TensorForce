@@ -44,11 +44,11 @@ def test_prediction_service_loads_models_once(monkeypatch):
     monkeypatch.setattr(prediction_module, "feature_frame", lambda symbol: _features())
     service = PredictionService("/tmp/models")
     first = service.predict("SPY")
-    second = service.predict("SPY")
+    second = service.predict("spy")
     assert first.probability == 0.8
     assert second.signal == 1
     assert loaded == ["SPY"]
-    assert service.model("SPY") is service.model("SPY")
+    assert service.model(" spy ") is service.model("SPY")
 
 
 def test_prediction_service_signals_dataframe(monkeypatch):
@@ -109,8 +109,19 @@ def test_create_app_reports_errors(monkeypatch):
     app = create_app("/tmp/models")
     client = app.test_client()
     response = client.post("/predict", json={"symbol": "AA$PL"})
-    assert response.status_code == 500
+    assert response.status_code == 400
     assert response.get_json() == {"error": "bad symbol"}
+
+    monkeypatch.setattr(
+        prediction_module.PredictionService,
+        "predict",
+        lambda self, symbol, threshold=0.5: (_ for _ in ()).throw(
+            FileNotFoundError("model missing")
+        ),
+    )
+    missing = client.post("/predict", json={"symbol": "AAPL"})
+    assert missing.status_code == 404
+    assert missing.get_json() == {"error": "model missing"}
 
 
 def test_create_app_predict_and_trade_route(monkeypatch):
@@ -135,6 +146,14 @@ def test_create_app_predict_and_trade_route(monkeypatch):
     assert response.status_code == 200
     assert response.get_json() == {"prediction": -1, "probability": 0.7}
     assert submitted == [("AAPL", "sell", 3, True)]
+
+    invalid = client.post("/predict_and_trade", json={"symbol": "AAPL", "qty": 0})
+    assert invalid.status_code == 400
+    assert invalid.get_json() == {"error": "qty must be a positive integer"}
+    invalid_text = client.post(
+        "/predict_and_trade", json={"symbol": "AAPL", "qty": "x"}
+    )
+    assert invalid_text.status_code == 400
 
 
 def test_prediction_service_serve_uses_env(monkeypatch):

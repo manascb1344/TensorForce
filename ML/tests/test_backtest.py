@@ -214,3 +214,39 @@ def test_as_returns_series_uses_first_dataframe_column():
     frame = pd.DataFrame({"A": [0.1, 0.2], "B": [0.3, 0.4]})
     series = _as_returns_series(frame)
     assert series.tolist() == [0.1, 0.2]
+
+
+def test_sortino_uses_downside_deviation_over_all_periods():
+    returns = pd.Series([0.02, -0.01, 0.02, -0.01])
+    metrics = compute_metrics(returns, timeframe=1)
+    annual_return = float(returns.mean())
+    downside_deviation = float(
+        np.sqrt(np.mean(np.minimum(returns.to_numpy(), 0.0) ** 2))
+    )
+    assert metrics.sortino == pytest.approx(annual_return / downside_deviation)
+
+
+def test_tpsl_backtest_ignores_nat_durations():
+    index = pd.date_range("2024-01-01", periods=3, freq="D")
+    trades = pd.DataFrame(
+        {
+            "returns": pd.Series([0.01, -0.02, 0.03], index=index),
+            "duration": pd.Series(pd.to_timedelta(["1h", None, "2h"]), index=index),
+        }
+    )
+    metrics = backtest_tpsl_portfolio(
+        trades,
+        benchmark=pd.Series([0.0, 0.0, 0.0], index=index),
+    )
+    assert metrics.average_trade_duration == "1H 30min"
+
+
+def test_risk_contribution_is_covariance_based():
+    returns = pd.DataFrame({"A": [0.01, -0.02, 0.03, 0.0]})
+    metrics = backtest_static_portfolio(
+        [1.0],
+        returns,
+        benchmark=pd.Series([0.0, 0.0, 0.0, 0.0], index=returns.index),
+        risk_contribution=True,
+    )
+    assert metrics.risk_contribution == {"A": pytest.approx(1.0)}
