@@ -121,7 +121,7 @@ def test_create_app_reports_errors(monkeypatch):
     )
     missing = client.post("/predict", json={"symbol": "AAPL"})
     assert missing.status_code == 404
-    assert missing.get_json() == {"error": "model missing"}
+    assert missing.get_json() == {"error": "Model not found"}
 
 
 def test_create_app_predict_and_trade_route(monkeypatch):

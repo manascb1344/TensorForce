@@ -283,7 +283,7 @@ export function createApp({
 		};
 	};
 
-		const resolveUserKeys = async (identity) => {
+	const resolveUserKeys = async (identity) => {
 		if (!UserDetails || !identity) return { keys: null };
 		const doc = await UserDetails.findOne(
 			{ "user.auth0Sub": identity.sub },

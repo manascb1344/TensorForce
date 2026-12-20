@@ -1,8 +1,8 @@
 """Lumibot strategies for the FinBERT sentiment and PyTorch LSTM experiments.
 
 These modules depend on optional heavy extras (lumibot, alpaca-trade-api,
-transformers, torch, pymongo) and are only imported from the CLI commands that
-need them.
+transformers, torch) and are only imported from the CLI commands that need
+them.
 """
 
 from __future__ import annotations

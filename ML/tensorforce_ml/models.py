@@ -169,15 +169,33 @@ class PriceDirectionModel:
             raise FileNotFoundError(f"model not found: {model_path}")
         if not scaler_path.exists():
             raise FileNotFoundError(f"scaler not found: {scaler_path}")
-        from tensorflow.keras.models import load_model
-
         metadata = None
         if metadata_path.exists():
             try:
                 metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 metadata = None
-        return cls(load_model(model_path), joblib.load(scaler_path), metadata)
+        if isinstance(metadata, dict):
+            expected_columns = metadata.get("feature_columns")
+            if isinstance(expected_columns, list) and expected_columns != list(
+                FEATURE_COLUMNS
+            ):
+                raise ValueError(
+                    f"model {symbol} feature schema does not match the current "
+                    "feature set; retrain the model"
+                )
+        scaler = joblib.load(scaler_path)
+        if hasattr(scaler, "n_features_in_") and int(scaler.n_features_in_) != len(
+            FEATURE_COLUMNS
+        ):
+            raise ValueError(
+                f"model {symbol} expects {scaler.n_features_in_} features but "
+                f"the current feature set has {len(FEATURE_COLUMNS)}; retrain "
+                "the model"
+            )
+        from tensorflow.keras.models import load_model
+
+        return cls(load_model(model_path), scaler, metadata)
 
 
 def evaluate_symbol(

@@ -26,6 +26,13 @@ class DummyScaler:
         return np.asarray(values) * 2.0
 
 
+class MismatchedScaler:
+    n_features_in_ = 5
+
+    def transform(self, values):
+        return values
+
+
 class DummyClassifier:
     def __init__(self, probabilities=None):
         self.probabilities = (
@@ -153,6 +160,25 @@ def test_model_load_reports_missing_files(tmp_path):
     (tmp_path / "AAPL.h5").write_text("x", encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="scaler not found"):
         PriceDirectionModel.load(tmp_path, "AAPL")
+
+
+def test_model_load_rejects_mismatched_feature_schema(monkeypatch, tmp_path):
+    import joblib
+
+    model = PriceDirectionModel(DummyClassifier([0.5]), MismatchedScaler())
+    model.classifier.save(tmp_path / "AAPL.h5")
+    joblib.dump(model.scaler, tmp_path / "AAPL.scaler.joblib")
+    with pytest.raises(ValueError, match="retrain the model"):
+        PriceDirectionModel.load(tmp_path, "AAPL")
+
+    model = PriceDirectionModel(DummyClassifier([0.5]), DummyScaler())
+    model.classifier.save(tmp_path / "MSFT.h5")
+    joblib.dump(model.scaler, tmp_path / "MSFT.scaler.joblib")
+    (tmp_path / "MSFT.metadata.json").write_text(
+        '{"feature_columns": ["old"]}', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="feature schema"):
+        PriceDirectionModel.load(tmp_path, "MSFT")
 
 
 def test_train_model_scales_features_and_calls_fit(monkeypatch):

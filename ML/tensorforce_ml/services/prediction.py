@@ -60,7 +60,7 @@ def create_app(
         if isinstance(error, ValueError):
             return jsonify({"error": str(error)}), 400
         if isinstance(error, FileNotFoundError):
-            return jsonify({"error": str(error)}), 404
+            return jsonify({"error": "Model not found"}), 404
         return jsonify({"error": str(error)}), 500
 
     @app.get("/health")

@@ -154,9 +154,9 @@ def test_finbert_estimate_uses_loaded_engine():
 
         @staticmethod
         def no_grad():
-            return pytest.MonkeyPatch.context() if False else _NullContext()
+            return NullContext()
 
-    class _NullContext:
+    class NullContext:
         def __enter__(self):
             return self
 

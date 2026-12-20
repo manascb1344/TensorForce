@@ -169,7 +169,8 @@ def build_parser() -> argparse.ArgumentParser:
     rf.set_defaults(handler=_command_trade_rf)
 
     bot = subparsers.add_parser(
-        "trade-sentiment", help="Start buyer FinBERT strategies from MongoDB."
+        "trade-sentiment",
+        help="Start buyer FinBERT strategies using backend-resolved credentials.",
     )
     bot.set_defaults(handler=_command_trade_sentiment)
 
