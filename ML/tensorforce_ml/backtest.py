@@ -38,7 +38,8 @@ class PortfolioMetrics:
 def _as_returns_series(returns: pd.Series | pd.DataFrame) -> pd.Series:
     series = returns.copy()
     if isinstance(series, pd.DataFrame):
-        series = series.iloc[:, 0]
+        column = "returns" if "returns" in series.columns else series.columns[0]
+        series = series[column]
     series = pd.to_numeric(series, errors="coerce").dropna().astype(float)
     if series.empty:
         raise ValueError("returns series is empty")
@@ -77,7 +78,7 @@ def compute_metrics(
     sortino = annual_return / downside_volatility if downside_volatility else 0.0
 
     wealth = (1.0 + portfolio).cumprod()
-    drawdown = wealth / wealth.cummax() - 1.0
+    drawdown = wealth / wealth.cummax().clip(lower=1.0) - 1.0
     max_drawdown = float(-drawdown.min())
     time_underwater = float((drawdown < 0).mean())
 
@@ -124,7 +125,7 @@ def _plot_backtest(
 
     wealth = (1.0 + returns).cumprod()
     bench_wealth = (1.0 + benchmark.reindex(returns.index).fillna(0)).cumprod()
-    drawdown = wealth / wealth.cummax() - 1.0
+    drawdown = wealth / wealth.cummax().clip(lower=1.0) - 1.0
     target = Path(output_dir) if output_dir else None
 
     series = (("equity", wealth, bench_wealth), ("drawdown", drawdown, None))

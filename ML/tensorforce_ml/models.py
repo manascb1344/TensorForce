@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,15 @@ from .features import (
 
 MODEL_SUFFIX = ".h5"
 SCALER_SUFFIX = ".scaler.joblib"
+_SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,32}$")
+
+
+def validate_symbol(symbol: str) -> str:
+    """Reject empty or path-like ticker symbols."""
+    cleaned = str(symbol).strip().upper()
+    if not _SYMBOL_PATTERN.fullmatch(cleaned):
+        raise ValueError(f"invalid symbol: {symbol!r}")
+    return cleaned
 
 
 @dataclass(frozen=True)
@@ -100,6 +110,7 @@ class PriceDirectionModel:
     def save(self, directory: str | Path, symbol: str) -> None:
         import joblib
 
+        symbol = validate_symbol(symbol)
         target = Path(directory)
         target.mkdir(parents=True, exist_ok=True)
         self.classifier.save(target / f"{symbol}{MODEL_SUFFIX}")
@@ -110,6 +121,7 @@ class PriceDirectionModel:
         import joblib
         from tensorflow.keras.models import load_model
 
+        symbol = validate_symbol(symbol)
         source = Path(directory)
         model_path = source / f"{symbol}{MODEL_SUFFIX}"
         scaler_path = source / f"{symbol}{SCALER_SUFFIX}"
@@ -129,6 +141,7 @@ def train_symbol(
     verbose: int = 0,
 ) -> PriceDirectionModel:
     """Download history, train a direction model and persist model + scaler."""
+    symbol = validate_symbol(symbol)
     frame = download_prices(symbol)
     X_train, _, y_train, _ = prepare_split(frame)
     model = PriceDirectionModel.train_model(
@@ -158,6 +171,7 @@ def append_checkpoint(path: str | Path, symbol: str) -> None:
 
 def feature_frame(symbol: str) -> pd.DataFrame:
     """Download a symbol and return its non-null feature frame."""
+    symbol = validate_symbol(symbol)
     frame = download_prices(symbol)
     features = add_features(frame, price_col="Close").dropna()
     if features.empty:

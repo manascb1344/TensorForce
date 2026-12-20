@@ -38,8 +38,11 @@ ML/
 cd ML
 python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 ```
+
+For runtime-only serving, `pip install -r requirements-runtime.txt` (plus
+the selected ML/trading extras) is enough.
 
 The package is importable from the `ML` directory or after
 `pip install -e .`; tests add `ML/` to `sys.path` via `tests/conftest.py`.
@@ -61,7 +64,7 @@ python -m tensorforce_ml backtest-lstm              # LSTM backtest
 Training reads `data/nifty500.csv`, appends `.NS`, resumes from
 `models/checkpoint.txt`, and writes `<symbol>.h5` plus `<symbol>.scaler.joblib`.
 
-Checks:
+Checks (from the repository root):
 
 ```bash
 python -m compileall -q ML

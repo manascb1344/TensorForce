@@ -33,6 +33,12 @@ def test_lstm_sequences_are_normalised_windows():
     assert set(np.unique(y)).issubset({0.0, 1.0})
 
 
+def test_lstm_keeps_first_window_at_minimum_length():
+    X, y = build_sequences(np.arange(1, 7, dtype=float), lookback=5)
+    assert X.shape == (1, 5, 1)
+    assert y.shape == (1,)
+
+
 def test_random_forest_features_are_chronological():
     closes = np.array([1, 2, 3, 4, 5, 6, 7], dtype=float)
     X, y = RandomForestTrader.build_features(closes, lookback=5)

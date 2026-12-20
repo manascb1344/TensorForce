@@ -122,6 +122,7 @@ def run_buyer_strategies() -> None:
     load_dotenv_if_available()
     import pymongo
     from lumibot.brokers import Alpaca
+    from lumibot.traders import Trader
 
     mongo_uri = env("MONGODB_URI")
     if not mongo_uri:
@@ -149,7 +150,9 @@ def run_buyer_strategies() -> None:
                 "api_secret": api_secret,
             },
         )
-        strategy.run()
+        trader = Trader()
+        trader.add_strategy(strategy)
+        trader.run_all()
 
     with ThreadPoolExecutor() as executor:
         list(executor.map(run_one, buyers))
@@ -220,16 +223,14 @@ def run_lstm_backtest(
     from lumibot.backtesting import YahooDataBacktesting
 
     strategy_class = _build_lstm_strategy()
-    strategy = strategy_class(
+    strategy_class.backtest(
+        YahooDataBacktesting,
+        pd.Timestamp(start),
+        pd.Timestamp(end),
         name="LSTM Trading Strategy",
         parameters={
             "symbol": symbol,
             "lookback_window": LOOKBACK,
             "cash_at_risk": 0.5,
         },
-    )
-    strategy.backtest(
-        YahooDataBacktesting,
-        pd.Timestamp(start),
-        pd.Timestamp(end),
     )

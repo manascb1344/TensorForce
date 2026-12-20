@@ -20,6 +20,11 @@ def env(name: str, default: str | None = None) -> str | None:
     return value if value not in (None, "") else default
 
 
+def models_dir() -> Path:
+    """Return the configured model directory, honouring MODEL_DIR."""
+    return Path(env("MODEL_DIR", str(DEFAULT_MODELS_DIR)))
+
+
 def load_dotenv_if_available() -> None:
     """Load a local .env file when python-dotenv is installed."""
     try:

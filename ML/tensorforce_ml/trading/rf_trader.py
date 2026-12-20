@@ -71,6 +71,8 @@ class RandomForestTrader:
                 self.train(symbol)
             except Exception as error:  # noqa: BLE001 - keep other symbols alive
                 print(f"Could not train {symbol}: {error}")
+        if not self.models:
+            raise RuntimeError("no symbols could be trained")
 
     def signal(self, symbol: str) -> bool:
         model = self.models.get(symbol)
@@ -90,7 +92,7 @@ class RandomForestTrader:
 
     def _buy(self, symbol: str, price: float) -> None:
         from alpaca.trading.enums import OrderSide, TimeInForce
-        from alpaca.trading.requests import MarketOrderRequest
+        from alpaca.trading.requests import LimitOrderRequest
 
         limit_price = float(price) - 0.5
         take_profit = round(price * 1.02, 2)
@@ -100,11 +102,10 @@ class RandomForestTrader:
         qty = int(min(100, (cash / 100) / loss_per_share))
         if qty <= 0:
             return
-        order = MarketOrderRequest(
+        order = LimitOrderRequest(
             symbol=symbol.replace("-", "/"),
             qty=qty,
             side=OrderSide.BUY,
-            type="limit",
             order_class="bracket",
             limit_price=limit_price,
             stop_loss={"stop_price": stop_loss},
@@ -119,7 +120,11 @@ class RandomForestTrader:
         from alpaca.trading.requests import MarketOrderRequest
 
         symbol_alpaca = symbol.replace("-", "/")
-        position = self._trading_client().get_open_position(symbol_alpaca)
+        try:
+            position = self._trading_client().get_open_position(symbol_alpaca)
+        except Exception:  # noqa: BLE001 - bracket may have already exited
+            self.positions[symbol] = False
+            return
         qty = int(float(position.qty))
         if qty <= 0:
             self.positions[symbol] = False

@@ -7,8 +7,8 @@ from pathlib import Path
 
 from .config import (
     DATA_DIR,
-    DEFAULT_MODELS_DIR,
     load_dotenv_if_available,
+    models_dir,
 )
 
 
@@ -125,7 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=str(DATA_DIR / "nifty500.csv"),
         help="CSV with a Symbol column.",
     )
-    train.add_argument("--models-dir", default=str(DEFAULT_MODELS_DIR))
+    train.add_argument("--models-dir", default=str(models_dir()))
     train.add_argument("--checkpoint", default=None)
     train.add_argument("--epochs", type=int, default=15)
     train.add_argument("--batch-size", type=int, default=150)
@@ -135,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     predict = subparsers.add_parser(
         "serve-predict", help="Serve prediction and signal endpoints."
     )
-    predict.add_argument("--models-dir", default=str(DEFAULT_MODELS_DIR))
+    predict.add_argument("--models-dir", default=str(models_dir()))
     predict.add_argument("--enable-trading", action="store_true")
     predict.set_defaults(handler=_command_serve_predict)
 

@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..config import DEFAULT_MODELS_DIR, env
+from ..config import env, models_dir as default_models_dir
 from ..models import Prediction, PriceDirectionModel, feature_frame
 
 
 class PredictionService:
     """Load symbol artifacts once and serve predictions/signals."""
 
-    def __init__(self, models_dir: str | Path = DEFAULT_MODELS_DIR):
-        self.models_dir = Path(models_dir)
+    def __init__(self, models_dir: str | Path | None = None):
+        self.models_dir = Path(models_dir) if models_dir else default_models_dir()
         self._models: dict[str, PriceDirectionModel] = {}
 
     def model(self, symbol: str) -> PriceDirectionModel:
@@ -39,7 +39,7 @@ def _symbol_from_payload(payload: dict, default: str) -> str:
 
 
 def create_app(
-    models_dir: str | Path = DEFAULT_MODELS_DIR,
+    models_dir: str | Path | None = None,
     *,
     enable_trading: bool = False,
 ):
@@ -90,7 +90,7 @@ def create_app(
 
 
 def serve(
-    models_dir: str | Path = DEFAULT_MODELS_DIR,
+    models_dir: str | Path | None = None,
     *,
     enable_trading: bool = False,
 ) -> None:

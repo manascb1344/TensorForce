@@ -75,3 +75,19 @@ def test_tpsl_backtest_summarises_trade_duration():
     trades = pd.DataFrame({"returns": returns, "duration": durations})
     metrics = backtest_tpsl_portfolio(trades, benchmark=_series(13, 0.0, 0.008))
     assert metrics.average_trade_duration == "1H 30min"
+
+
+def test_drawdown_is_measured_from_initial_capital():
+    returns = pd.Series([-0.1, 0.0])
+    metrics = compute_metrics(returns)
+    assert np.isclose(metrics.max_drawdown, 0.1)
+    assert metrics.time_underwater == 1.0
+
+
+def test_dynamic_backtest_prefers_returns_column():
+    returns = _series(14, 0.001, 0.01)
+    frame = pd.DataFrame({"Close": returns * 1000 + 100, "returns": returns})
+    benchmark = _series(15, 0.0005, 0.008)
+    result = backtest_dynamic_portfolio(frame, benchmark=benchmark)
+    expected = compute_metrics(returns, benchmark=benchmark)
+    assert result.sharpe == expected.sharpe

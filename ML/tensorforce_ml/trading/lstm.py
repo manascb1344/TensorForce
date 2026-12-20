@@ -12,7 +12,7 @@ def build_sequences(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Turn close prices into normalised windows and next-day up labels."""
     values = np.asarray(closes, dtype=np.float32).reshape(-1)
-    if len(values) <= lookback + 1:
+    if len(values) <= lookback:
         return np.empty((0, lookback, 1)), np.empty((0,))
     windows, labels = [], []
     for index in range(lookback, len(values)):
