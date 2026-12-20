@@ -116,12 +116,33 @@ def _build_sentiment_strategy():
     return SentimentTrader
 
 
+def _run_single_buyer(api_key: str, api_secret: str, symbol: str) -> None:
+    """Run one buyer strategy in this process (Lumibot requires one per Trader)."""
+    from lumibot.brokers import Alpaca
+    from lumibot.traders import Trader
+
+    strategy_class = _build_sentiment_strategy()
+    broker = Alpaca({"API_KEY": api_key, "API_SECRET": api_secret, "PAPER": True})
+    strategy = strategy_class(
+        name="mlstrat",
+        broker=broker,
+        parameters={
+            "symbol": symbol,
+            "cash_at_risk": 0.5,
+            "api_key": api_key,
+            "api_secret": api_secret,
+        },
+    )
+    trader = Trader()
+    trader.add_strategy(strategy)
+    trader.run_all()
+
+
 def run_buyer_strategies() -> None:
     """Run the sentiment strategy for every buyer entry in MongoDB."""
     load_dotenv_if_available()
+    import multiprocessing
     import pymongo
-    from lumibot.brokers import Alpaca
-    from lumibot.traders import Trader
 
     mongo_uri = env("MONGODB_URI")
     if not mongo_uri:
@@ -133,25 +154,31 @@ def run_buyer_strategies() -> None:
         {"model_id": int(env("MODEL_ID", "1"))}
     )
     buyers = (document or {}).get("buyers") or []
-    strategy_class = _build_sentiment_strategy()
+    if not buyers:
+        print("No buyer strategies configured")
+        return
 
-    trader = Trader()
-    for index, keys in enumerate(buyers):
-        api_key = keys["apiKey"]
-        api_secret = keys["apiSecretKey"]
-        broker = Alpaca({"API_KEY": api_key, "API_SECRET": api_secret, "PAPER": True})
-        strategy = strategy_class(
-            name=f"mlstrat-{index}",
-            broker=broker,
-            parameters={
-                "symbol": env("SENTIMENT_SYMBOL", "SPY"),
-                "cash_at_risk": 0.5,
-                "api_key": api_key,
-                "api_secret": api_secret,
-            },
+    context = multiprocessing.get_context("spawn")
+    processes = []
+    for keys in buyers:
+        process = context.Process(
+            target=_run_single_buyer,
+            args=(
+                keys["apiKey"],
+                keys["apiSecretKey"],
+                env("SENTIMENT_SYMBOL", "SPY"),
+            ),
         )
-        trader.add_strategy(strategy)
-    trader.run_all()
+        process.start()
+        processes.append(process)
+    try:
+        for process in processes:
+            process.join()
+    except KeyboardInterrupt:
+        for process in processes:
+            process.terminate()
+        for process in processes:
+            process.join()
 
 
 def _build_lstm_strategy():
