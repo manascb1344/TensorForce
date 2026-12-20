@@ -188,8 +188,10 @@ def _build_lstm_strategy():
             model = train_model(X[:split], y[:split])
             import torch
 
+            device = next(model.parameters()).device
+            input_tensor = torch.tensor(X[-1:], dtype=torch.float32).to(device)
             with torch.no_grad():
-                logit = float(model(torch.tensor(X[-1:], dtype=torch.float32)).item())
+                logit = float(model(input_tensor).item())
             probability = 1.0 / (1.0 + np.exp(-logit))
 
             cash = self.get_cash()
