@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { NavLink, Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { navigationGroups } from "../../constants/navigation";
 import { BrandMark } from "../../components/ui";
 import { useStateContext } from "../contexts/ContextProvider";
@@ -16,21 +16,22 @@ const navLinkClass = ({ isActive }) =>
 			: "text-secondary hover:bg-raised hover:text-fg",
 	].join(" ");
 
-const NavLinkItem = ({ label, to, icon: Icon, match, onClick }) => (
-	<NavLink
-		to={to}
-		end={Array.isArray(match)}
-		className={navLinkClass}
-		onClick={onClick}
-		isActive={(location, link) =>
-			!!match?.some(
-				(path) =>
-					location.pathname === path ||
-					location.pathname.startsWith(`${path}/`)
+const NavLinkItem = ({ label, to, icon: Icon, match, onClick }) => {
+	const location = useLocation();
+	const pathname = location.pathname.replace(/\/+$/, "") || "/";
+	const isActive = match
+		? match.some(
+				(path) => pathname === (path.replace(/\/+$/, "") || "/")
 			)
-		}
-	>
-		{({ isActive }) => (
+		: pathname === to || pathname.startsWith(`${to}/`);
+
+	return (
+		<Link
+			to={to}
+			className={navLinkClass({ isActive })}
+			onClick={onClick}
+			aria-current={isActive ? "page" : undefined}
+		>
 			<>
 				<span
 					aria-hidden="true"
@@ -41,9 +42,9 @@ const NavLinkItem = ({ label, to, icon: Icon, match, onClick }) => (
 				<Icon size={18} className="shrink-0" aria-hidden="true" />
 				<span className="truncate">{label}</span>
 			</>
-		)}
-	</NavLink>
-);
+		</Link>
+	);
+};
 
 const Sidebar = () => {
 	const { activeMenu, setActiveMenu } = useStateContext();

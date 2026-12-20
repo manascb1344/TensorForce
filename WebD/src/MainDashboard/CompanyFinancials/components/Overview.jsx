@@ -30,7 +30,7 @@ const Overview = ({ symbol, price, change, changePercent, currency: currencyCode
 					{symbol || "n/a"}
 				</span>
 				{currencyCode && (
-					<span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+					<span className="rounded border border-line px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted">
 						{currencyCode}
 					</span>
 				)}
