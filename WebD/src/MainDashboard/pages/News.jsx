@@ -12,7 +12,7 @@ const NewsItem = ({ item, first = false }) => (
         src={item.imageUrl}
         alt=""
         loading={first ? "eager" : "lazy"}
-        fetchPriority={first ? "high" : "auto"}
+        fetchpriority={first ? "high" : "auto"}
         className="h-40 w-full rounded-md border border-line object-cover"
       />
     )}

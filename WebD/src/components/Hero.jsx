@@ -19,9 +19,14 @@ const Hero = () => {
   };
 
   const exploreFeatures = () => {
+    const reduced =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     document
       .getElementById("features")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
   };
 
   return (
@@ -53,7 +58,7 @@ const Hero = () => {
             alt="TensorForce dashboard showing portfolio chart and quick trade"
             width={1440}
             height={900}
-            fetchPriority="high"
+            fetchpriority="high"
             className="h-auto w-full rounded-lg border border-line"
           />
         </div>

@@ -86,6 +86,7 @@ const Contribute = () => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (pending) return;
     const nextErrors = validate(form);
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
@@ -183,6 +184,7 @@ const Contribute = () => {
               label="GitHub repo"
               htmlFor="contribute-repo"
               type="url"
+              inputMode="url"
               placeholder="https://github.com/username/repo"
               value={form.repo}
               onChange={setField("repo")}
@@ -199,6 +201,7 @@ const Contribute = () => {
               label="Price (USD)"
               htmlFor="contribute-price"
               type="number"
+              inputMode="decimal"
               min="0"
               step="0.01"
               value={form.price}

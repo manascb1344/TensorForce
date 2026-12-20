@@ -30,7 +30,9 @@ const TradingViewEmbed = ({
 		script.type = "text/javascript";
 		script.async = true;
 		script.textContent = JSON.stringify({
-			autosize: true,
+			autosize: false,
+			width: "100%",
+			height,
 			symbol,
 			interval,
 			timezone: "Etc/UTC",
@@ -48,7 +50,7 @@ const TradingViewEmbed = ({
 		return () => {
 			container.replaceChildren();
 		};
-	}, [symbol, theme, interval]);
+	}, [symbol, theme, interval, height]);
 
 	if (!symbol || failed) {
 		return (

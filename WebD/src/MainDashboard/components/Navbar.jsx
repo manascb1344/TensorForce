@@ -95,6 +95,7 @@ const Navbar = () => {
 					onClick={() => setMenuOpen((open) => !open)}
 					aria-haspopup="menu"
 					aria-expanded={menuOpen}
+					aria-label={menuOpen ? "Close user menu" : "Open user menu"}
 					className="inline-flex h-10 items-center gap-2 rounded-md px-2 text-secondary hover:bg-raised hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
 					<span

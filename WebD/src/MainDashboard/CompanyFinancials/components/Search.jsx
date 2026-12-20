@@ -177,6 +177,12 @@ const Search = () => {
 
 	return (
 		<div ref={rootRef} className="relative w-full max-w-md">
+			<label
+				htmlFor="stock-search-input"
+				className="mb-1 block text-sm font-medium text-secondary"
+			>
+				Search symbol
+			</label>
 			<div
 				role="combobox"
 				aria-expanded={dropdownOpen}
@@ -185,12 +191,12 @@ const Search = () => {
 				className="relative"
 			>
 				<input
+					id="stock-search-input"
 					type="text"
 					value={input}
 					onChange={handleChange}
 					onKeyDown={handleKeyDown}
-					placeholder="Search symbol"
-					aria-label="Search symbol"
+					placeholder="e.g. MSFT or Apple"
 					aria-autocomplete="list"
 					aria-controls="stock-search-listbox"
 					autoComplete="off"

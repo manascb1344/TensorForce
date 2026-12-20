@@ -58,6 +58,30 @@ describe("News symbol normalization", () => {
 		expect(screen.queryByText("42")).toBeNull();
 	});
 
+	it("renders a headline image with a lowercase fetchpriority attribute", async () => {
+		api.getNews.mockResolvedValue({
+			news: [
+				{
+					id: "n4",
+					headline: "Headline with image",
+					source: "Reuters",
+					symbols: ["AAPL"],
+					images: [
+						{
+							url: "https://example.com/news.png",
+							size: "thumb",
+						},
+					],
+				},
+			],
+		});
+
+		const { container } = render(<News />);
+
+		expect(await screen.findByText("Headline with image")).toBeTruthy();
+		expect(container.querySelector("article img")?.getAttribute("fetchpriority")).toBe("high");
+	});
+
 	it("renders a headline with non-array symbols without crashing", async () => {
 		api.getNews.mockResolvedValue({
 			news: [

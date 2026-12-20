@@ -9,7 +9,12 @@ const App = () => {
     if (!location.hash) return;
     const el = document.querySelector(location.hash);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const reduced =
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
     }
   }, [location]);
 
