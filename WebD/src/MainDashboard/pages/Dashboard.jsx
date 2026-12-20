@@ -1,9 +1,14 @@
-import React from "react";
+import React, { useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { useApi } from "../../hooks/useApi";
 import * as api from "../../lib/api";
 import { currency, signed } from "../../lib/format";
 import { normalizeSentiment } from "../../lib/mappers";
+import {
+	DEFAULT_SENTIMENT_SYMBOLS,
+	loadSentimentPreferences,
+	saveSentimentPreferences,
+} from "../../lib/sentiment";
 import {
 	Card,
 	PageHeader,
@@ -70,11 +75,26 @@ const AccountStats = ({ account }) => {
 
 const Dashboard = () => {
 	const { user } = useAuth0();
+	const [preferences, setPreferences] = useState(loadSentimentPreferences);
+	const dashboardSymbol = preferences.dashboardSymbol;
+	const dashboardSymbols = Array.from(
+		new Set(["SPY", ...DEFAULT_SENTIMENT_SYMBOLS])
+	);
 	const dashboardApi = useApi(
 		(signal) =>
-			api.getDashboard({ username: user?.name }, signal),
-		[user?.name]
+			api.getDashboard(
+				{ username: user?.name, symbol: dashboardSymbol },
+				signal
+			),
+		[user?.name, dashboardSymbol]
 	);
+	const updateDashboardSymbol = (value) => {
+		setPreferences((previous) => {
+			const next = { ...previous, dashboardSymbol: value };
+			saveSentimentPreferences(next);
+			return next;
+		});
+	};
 
 	const payload = dashboardApi.data || {};
 	const errors = payload.errors || {};
@@ -172,6 +192,28 @@ const Dashboard = () => {
 					/>
 				</div>
 				<Card className="min-w-0 p-4">
+					<div className="mb-3 flex items-center justify-between gap-2">
+						<label
+							htmlFor="dashboard-sentiment-symbol"
+							className="text-xs text-muted"
+						>
+							Sentiment symbol
+						</label>
+						<select
+							id="dashboard-sentiment-symbol"
+							value={dashboardSymbol}
+							onChange={(event) =>
+								updateDashboardSymbol(event.target.value)
+							}
+							className="h-8 rounded-md border border-line bg-deep px-2 text-sm text-fg"
+						>
+							{dashboardSymbols.map((symbol) => (
+								<option key={symbol} value={symbol}>
+									{symbol}
+								</option>
+							))}
+						</select>
+					</div>
 					{sentimentError ? (
 						<StateMessage
 							state="error"
@@ -191,7 +233,11 @@ const Dashboard = () => {
 							message="No sentiment data was returned for this symbol."
 						/>
 					) : (
-						<MarketSentiment score={sentiment} />
+						<MarketSentiment
+							score={sentiment}
+							thresholds={preferences.thresholds}
+							meta={payload.sentimentMeta}
+						/>
 					)}
 				</Card>
 			</div>

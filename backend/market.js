@@ -12,6 +12,17 @@ const SENTIMENT_ARTICLE_LIMIT = 50;
 const SENTIMENT_LOOKBACK_DAYS = 14;
 const SENTIMENT_CACHE_TTL_MS = 60000;
 const SENTIMENT_CACHE_MAX_ENTRIES = 200;
+const SENTIMENT_RECENCY_HALF_LIFE_DAYS = 7;
+const SENTIMENT_THRESHOLDS = { bearish: 0.4, bullish: 0.6 };
+
+export const sentimentLabel = (score) => {
+	if (typeof score !== "number" || !Number.isFinite(score)) {
+		return "Unavailable";
+	}
+	if (score >= SENTIMENT_THRESHOLDS.bullish) return "Positive";
+	if (score >= SENTIMENT_THRESHOLDS.bearish) return "Neutral";
+	return "Negative";
+};
 
 const FINANCIAL_SENTIMENT_LEXICON = {
 	surge: 3,
@@ -178,10 +189,29 @@ const normalizeComparative = (comparative) => {
 	return (clamped + 1) / 2;
 };
 
-export const scoreSentimentArticles = (
+const normalizeHeadline = (headline) =>
+	String(headline || "")
+		.toLowerCase()
+		.replace(/\s+/g, " ")
+		.trim();
+
+const articleTimestampMs = (article) => {
+	const raw = Number(article?.datetime);
+	if (!Number.isFinite(raw) || raw <= 0) return null;
+	return raw > 1e12 ? raw : raw * 1000;
+};
+
+const recencyWeight = (timestampMs, nowMs) => {
+	if (timestampMs === null) return 0.5;
+	const ageDays = Math.max(0, (nowMs - timestampMs) / (24 * 60 * 60 * 1000));
+	return 0.5 ** (ageDays / SENTIMENT_RECENCY_HALF_LIFE_DAYS);
+};
+
+export const summarizeSentimentArticles = (
 	articles,
 	analyzer = new Sentiment(),
-	extras = FINANCIAL_SENTIMENT_LEXICON
+	extras = FINANCIAL_SENTIMENT_LEXICON,
+	nowMs = Date.now()
 ) => {
 	if (!Array.isArray(articles)) return null;
 	const sorted = articles
@@ -195,12 +225,30 @@ export const scoreSentimentArticles = (
 		.sort(
 			(left, right) =>
 				(Number(right.datetime) || 0) - (Number(left.datetime) || 0)
-		)
-		.slice(0, SENTIMENT_ARTICLE_LIMIT);
+		);
 
-	let total = 0;
-	let counted = 0;
+	const seen = new Set();
+	const unique = [];
 	for (const article of sorted) {
+		const key = normalizeHeadline(article.headline);
+		if (!key || seen.has(key)) continue;
+		seen.add(key);
+		unique.push(article);
+		if (unique.length >= SENTIMENT_ARTICLE_LIMIT) break;
+	}
+	if (unique.length === 0) {
+		return {
+			score: null,
+			label: sentimentLabel(null),
+			articleCount: 0,
+			analyzedCount: 0,
+		};
+	}
+
+	let weightedTotal = 0;
+	let totalWeight = 0;
+	let counted = 0;
+	for (const article of unique) {
 		const text = [article.headline, article.summary]
 			.filter(
 				(part) => typeof part === "string" && part.trim().length > 0
@@ -208,25 +256,61 @@ export const scoreSentimentArticles = (
 			.join(". ");
 		if (!text) continue;
 		const result = analyzer.analyze(text, { extras });
-		if (!Number.isFinite(result.comparative) || result.score === 0) {
-			continue;
-		}
-		total += normalizeComparative(result.comparative);
+		if (!Number.isFinite(result.comparative)) continue;
+		const weight = recencyWeight(
+			articleTimestampMs(article),
+			Number.isFinite(nowMs) ? nowMs : Date.now()
+		);
+		weightedTotal += normalizeComparative(result.comparative) * weight;
+		totalWeight += weight;
 		counted += 1;
 	}
-	if (counted === 0) return null;
-	return Math.round((total / counted) * 1e6) / 1e6;
+	if (counted === 0 || totalWeight <= 0) {
+		return {
+			score: null,
+			label: sentimentLabel(null),
+			articleCount: unique.length,
+			analyzedCount: 0,
+		};
+	}
+	const score = Math.round((weightedTotal / totalWeight) * 1e6) / 1e6;
+	return {
+		score,
+		label: sentimentLabel(score),
+		articleCount: unique.length,
+		analyzedCount: counted,
+	};
+};
+
+export const scoreSentimentArticles = (
+	articles,
+	analyzer = new Sentiment(),
+	extras = FINANCIAL_SENTIMENT_LEXICON,
+	nowMs = Date.now()
+) => {
+	const summary = summarizeSentimentArticles(
+		articles,
+		analyzer,
+		extras,
+		nowMs
+	);
+	return summary ? summary.score : null;
 };
 
 export function createSentimentService({
 	config = {},
 	fetchImpl = pooledFetch,
 	logger,
+	now = Date.now,
 } = {}) {
 	const log =
 		logger && typeof logger.warn === "function" ? logger : { warn() {} };
 	const finnhubApiKey = String(config.finnhubApiKey || "").trim();
 	const sentimentAnalyzer = new Sentiment();
+	const currentTimeMs = () => {
+		const value = typeof now === "function" ? now() : Date.now();
+		return Number.isFinite(Number(value)) ? Number(value) : Date.now();
+	};
 	const sentimentCache = createCache({
 		ttlMs: SENTIMENT_CACHE_TTL_MS,
 		maxEntries: SENTIMENT_CACHE_MAX_ENTRIES,
@@ -268,14 +352,19 @@ export function createSentimentService({
 				} catch {
 					throw new Error("Sentiment upstream malformed");
 				}
-				const computed = scoreSentimentArticles(
+				const summary = summarizeSentimentArticles(
 					articles,
-					sentimentAnalyzer
+					sentimentAnalyzer,
+					FINANCIAL_SENTIMENT_LEXICON,
+					currentTimeMs()
 				);
-				if (computed === null) {
-					throw new Error("No sentiment data");
+				if (summary === null) {
+					throw new Error("Sentiment upstream malformed");
 				}
-				return computed;
+				return {
+					...summary,
+					asOf: new Date(currentTimeMs()).toISOString(),
+				};
 			});
 		} catch (error) {
 			if (error?.statusCode) throw error;
@@ -322,7 +411,7 @@ export function createMarketRouter({
 	});
 	const sentiment =
 		sentimentService ||
-		createSentimentService({ config, fetchImpl, logger: log });
+		createSentimentService({ config, fetchImpl, logger: log, now });
 
 	const timeoutMs = () => {
 		const configured = Number(config.upstreamTimeoutMs);
@@ -536,8 +625,8 @@ export function createMarketRouter({
 		if (!symbol) return res.status(400).json({ error: "Invalid symbol" });
 		if (!requireFinnhub(res)) return undefined;
 		try {
-			const score = await sentiment.getSentiment(symbol);
-			return res.json({ symbol, score });
+			const summary = await sentiment.getSentiment(symbol);
+			return res.json({ symbol, ...summary });
 		} catch (error) {
 			const statusCode = Number(error?.statusCode) || 502;
 			if (statusCode === 429) {

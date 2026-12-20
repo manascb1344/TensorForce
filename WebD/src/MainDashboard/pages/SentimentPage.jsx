@@ -1,7 +1,15 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { toast } from "react-toastify";
 import * as api from "../../lib/api";
 import { normalizeSentiment } from "../../lib/mappers";
+import {
+  DEFAULT_SENTIMENT_THRESHOLDS,
+  loadSentimentPreferences,
+  normalizeSentimentThresholds,
+  saveSentimentPreferences,
+  sentimentAlerts,
+  sentimentLabel,
+} from "../../lib/sentiment";
 import useApi from "../../hooks/useApi";
 import {
   Button,
@@ -11,63 +19,92 @@ import {
   StateMessage,
 } from "../../components/ui";
 
-const BASE_SYMBOLS = [
-  "AAPL",
-  "TSLA",
-  "GOOGL",
-  "MSFT",
-  "AMZN",
-  "GME",
-  "META",
-  "NFLX",
-  "NVDA",
-  "NKE",
-];
-
-const sentimentLabel = (score) => {
-  if (score === null) return "n/a";
-  if (score < 0.4) return "Bearish";
-  if (score > 0.75) return "Bullish";
-  return "Neutral";
+const mapWithConcurrency = async (items, limit, worker) => {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const runners = Array.from(
+    { length: Math.min(Math.max(1, limit), items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const index = cursor;
+        cursor += 1;
+        results[index] = await worker(items[index], index);
+      }
+    }
+  );
+  await Promise.all(runners);
+  return results;
 };
 
 const fetchSentimentRows = (symbols, signal) =>
-  Promise.all(
-    symbols.map(async (symbol) => {
-      try {
-        const result = await api.getSentiment(symbol, signal);
-        const score = normalizeSentiment(result);
-        if (score === null) {
-          return {
-            id: symbol,
-            symbol,
-            score: null,
-            error: "No sentiment data returned.",
-          };
-        }
-        return { id: symbol, symbol, score, error: null };
-      } catch (err) {
-        if (err?.name === "AbortError" || signal?.aborted) throw err;
-        const message =
-          typeof err?.message === "string" && err.message.trim()
-            ? err.message.trim()
-            : "Unavailable";
-        return { id: symbol, symbol, score: null, error: message };
+  mapWithConcurrency(symbols, 3, async (symbol) => {
+    try {
+      const result = await api.getSentiment(symbol, signal);
+      const score = normalizeSentiment(result);
+      if (score === null) {
+        return {
+          id: symbol,
+          symbol,
+          score: null,
+          error: "No sentiment data returned.",
+        };
       }
-    })
-  );
+      return { id: symbol, symbol, score, error: null };
+    } catch (err) {
+      if (err?.name === "AbortError" || signal?.aborted) throw err;
+      const message =
+        typeof err?.message === "string" && err.message.trim()
+          ? err.message.trim()
+          : "Unavailable";
+      return { id: symbol, symbol, score: null, error: message };
+    }
+  });
 
 const SentimentPage = () => {
+  const [preferences, setPreferences] = useState(loadSentimentPreferences);
+  const symbolsRef = useRef(preferences.symbols);
   const { data, loading, error, retry, setData } = useApi(
-    (signal) => fetchSentimentRows(BASE_SYMBOLS, signal),
+    (signal) => fetchSentimentRows(symbolsRef.current, signal),
     []
   );
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
 
+  const thresholds = preferences.thresholds;
   const rows = Array.isArray(data) ? data : [];
   const failedRows = rows.filter((row) => row?.error);
+  const alerts = sentimentAlerts(rows, thresholds);
+
+  const updatePreferences = (updater) => {
+    setPreferences((previous) => {
+      const next = updater(previous);
+      saveSentimentPreferences(next);
+      return next;
+    });
+  };
+
+  const updateThreshold = (key, rawValue) => {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    updatePreferences((previous) => {
+      const candidate = {
+        ...previous.thresholds,
+        [key]: parsed,
+      };
+      if (
+        candidate.bearish < 0 ||
+        candidate.bullish > 1 ||
+        candidate.bearish >= candidate.bullish
+      ) {
+        return previous;
+      }
+      return {
+        ...previous,
+        thresholds: normalizeSentimentThresholds(candidate),
+      };
+    });
+  };
 
   const handleAddSymbol = async (event) => {
     event.preventDefault();
@@ -101,6 +138,13 @@ const SentimentPage = () => {
       }
       const added = await fetchSentimentRows(fresh, undefined);
       setData((prev) => [...(Array.isArray(prev) ? prev : []), ...added]);
+      symbolsRef.current = Array.from(
+        new Set([...symbolsRef.current, ...fresh])
+      );
+      updatePreferences((previous) => ({
+        ...previous,
+        symbols: Array.from(new Set([...previous.symbols, ...fresh])),
+      }));
       setQuery("");
     } catch (err) {
       const message =
@@ -114,7 +158,7 @@ const SentimentPage = () => {
     }
   };
 
-  const scoreLabel = (row) => sentimentLabel(row.score);
+  const scoreLabel = (row) => sentimentLabel(row.score, thresholds);
 
   const columns = [
     { key: "symbol", label: "Symbol", align: "left", sortable: true },
@@ -184,6 +228,59 @@ const SentimentPage = () => {
         </Button>
       </form>
 
+      <div className="flex flex-wrap items-end gap-4 rounded-md border border-line bg-card p-3">
+        <label
+          htmlFor="sentiment-bearish-threshold"
+          className="text-xs text-secondary"
+        >
+          Bearish below
+          <input
+            id="sentiment-bearish-threshold"
+            aria-label="Bearish threshold"
+            type="number"
+            min="0"
+            max="1"
+            step="0.05"
+            value={thresholds.bearish}
+            onChange={(event) =>
+              updateThreshold("bearish", event.target.value)
+            }
+            className="ml-2 h-8 w-20 rounded-md border border-line bg-deep px-2 text-sm text-fg"
+          />
+        </label>
+        <label
+          htmlFor="sentiment-bullish-threshold"
+          className="text-xs text-secondary"
+        >
+          Bullish above
+          <input
+            id="sentiment-bullish-threshold"
+            aria-label="Bullish threshold"
+            type="number"
+            min="0"
+            max="1"
+            step="0.05"
+            value={thresholds.bullish}
+            onChange={(event) =>
+              updateThreshold("bullish", event.target.value)
+            }
+            className="ml-2 h-8 w-20 rounded-md border border-line bg-deep px-2 text-sm text-fg"
+          />
+        </label>
+        <button
+          type="button"
+          className="text-xs text-muted underline"
+          onClick={() =>
+            updatePreferences((previous) => ({
+              ...previous,
+              thresholds: { ...DEFAULT_SENTIMENT_THRESHOLDS },
+            }))
+          }
+        >
+          Reset thresholds
+        </button>
+      </div>
+
       {loading && <StateMessage state="loading" />}
 
       {!loading && error && (
@@ -203,6 +300,18 @@ const SentimentPage = () => {
           onRetry={retry}
           retryLabel="Retry"
         />
+      )}
+
+      {!loading && !error && alerts.length > 0 && (
+        <p role="status" className="text-sm text-secondary">
+          Threshold alerts:{" "}
+          {alerts
+            .map(
+              (row) =>
+                `${row.symbol} (${sentimentLabel(row.score, thresholds)})`
+            )
+            .join(", ")}
+        </p>
       )}
 
       {!loading && !error && (

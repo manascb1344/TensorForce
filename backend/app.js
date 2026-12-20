@@ -47,6 +47,7 @@ const APP_DEFAULTS = {
 };
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+const DASHBOARD_SYMBOL_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 const KEY_PROJECTION = {
 	"user.user_id": 1,
@@ -1390,7 +1391,7 @@ export function createApp({
 		dashboardSnapshots.delete(sub);
 	};
 
-	const collectDashboardData = async ({ keys, requestId }) => {
+	const collectDashboardData = async ({ keys, requestId, symbol = "SPY" }) => {
 		const errors = {};
 		const client = keys
 			? clientFactory({
@@ -1414,8 +1415,8 @@ export function createApp({
 				});
 		const missingKeysError = "Alpaca keys are required";
 		const sentimentPromise = sentimentService
-			.getSentiment("SPY")
-			.then((score) => ({ score }))
+			.getSentiment(symbol)
+			.then((summary) => ({ summary }))
 			.catch((error) => ({
 				error:
 					error?.publicMessage ||
@@ -1462,6 +1463,7 @@ export function createApp({
 			errors.activities = activitiesResult.error;
 		if (sentimentResult.error)
 			errors.sentiment = sentimentResult.error;
+		const sentimentSummary = sentimentResult.summary ?? null;
 		return {
 			success: true,
 			account: accountResult.data ?? null,
@@ -1471,9 +1473,10 @@ export function createApp({
 				? activitiesResult.data
 				: activitiesResult.data ?? null,
 			sentiment:
-				typeof sentimentResult.score === "number"
-					? sentimentResult.score
+				typeof sentimentSummary?.score === "number"
+					? sentimentSummary.score
 					: null,
+			sentimentMeta: sentimentSummary,
 			errors,
 		};
 	};
@@ -1534,8 +1537,16 @@ export function createApp({
 			return res.status(403).json({ error: "Email not verified" });
 		}
 
+		const requestedSymbol =
+			typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
+		const symbol = requestedSymbol || "SPY";
+		if (!DASHBOARD_SYMBOL_PATTERN.test(symbol)) {
+			return sendError(res, 400, "Invalid symbol");
+		}
+		const useDashboardSnapshot = dashboardCacheEnabled && symbol === "SPY";
+
 		const dashboardStartedAt = performance.now();
-		const cached = dashboardCacheEnabled
+		const cached = useDashboardSnapshot
 			? dashboardSnapshots.get(identity.sub)
 			: null;
 		if (cached) {
@@ -1585,8 +1596,9 @@ export function createApp({
 			const payload = await collectDashboardData({
 				keys,
 				requestId: req.requestId,
+				symbol,
 			});
-			if (dashboardCacheEnabled) {
+			if (useDashboardSnapshot) {
 				const snapshot = {
 					payload,
 					keys,
