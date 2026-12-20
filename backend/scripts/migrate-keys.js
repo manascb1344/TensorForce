@@ -13,7 +13,7 @@ Encrypts legacy plaintext Alpaca keys in both databases and replaces buyer
 secrets with key fingerprints. Dry-run is the default; pass --apply to write.
 Requires API_KEY_ENCRYPTION_KEY (32-byte base64 or 64-hex) in the repo-root .env.
 Before running --apply, back up both databases and update or disable the
-ML/News/SentimentBot.py buyer-key consumer (issue #98).`;
+ML/tensorforce_ml/trading/strategies.py buyer-key consumer (issue #98).`;
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
@@ -54,7 +54,7 @@ try {
 
 if (apply) {
 	console.warn(
-		"Apply mode enabled. Confirm both databases are backed up and ML/News/SentimentBot.py consumer (issue #98) is updated or disabled."
+		"Apply mode enabled. Confirm both databases are backed up and ML/tensorforce_ml/trading/strategies.py consumer (issue #98) is updated or disabled."
 	);
 }
 

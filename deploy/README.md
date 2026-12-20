@@ -20,7 +20,7 @@ deploy/
   k8s/overlays/prod/          # Production overlay pointing at GHCR images
 .github/workflows/ci.yml      # Tests + compose validation + Docker build matrix
 .github/workflows/cd.yml      # GHCR publish + gated Kubernetes deploy + rollback
-ML/News/requirements-runtime.txt # Slim runtime dependency manifest for the ML image
+ML/requirements-runtime.txt # Slim runtime dependency manifest for the ML image
 ```
 
 ## Images and Local Builds
@@ -51,10 +51,8 @@ client credentials; never bake server secrets into the frontend. The Dockerfile 
 The ML image uses CPU-only `torch==2.2.0` and pre-downloads
 `distilbert-base-uncased-finetuned-sst-2-english` into `HF_HOME=/app/.cache/huggingface`, then
 sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` for runtime. The image is roughly 1.9 GB and
-the first build can take several minutes. It installs the slim `ML/News/requirements-runtime.txt`
-manifest rather than the legacy 172-line `ML/News/requirements.txt` (which contains an
-unresolvable `timedelta==2020.12.3` pin and CUDA/desktop dependencies); fixing that legacy file
-is a separate follow-up.
+the first build can take several minutes. It installs the slim `ML/requirements-runtime.txt`
+manifest and copies the `ML/tensorforce_ml` package into the image.
 
 ## Local Docker Compose Stack
 
@@ -185,8 +183,8 @@ The auth-related keys in `backend-secrets` are consumed by the backend after iss
 startup fails closed unless `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `API_KEY_ENCRYPTION_KEY` (32-byte
 base64), and a non-empty `CORS_ORIGINS` are present. Do not set `DEPLOY_ENABLED=true` or deploy the
 production overlay until the Auth0 tenant setup, frontend token/ownership/proxy plumbing
-(#93/#94/#95), the encrypted-key migration (`docs/AUTH.md`), and the SentimentBot update (#98) are
-complete.
+(#93/#94/#95), the encrypted-key migration (`docs/AUTH.md`), and the SentimentBot update (#98, now
+in `ML/tensorforce_ml/trading/strategies.py`) are complete.
 
 ## Kubernetes Manifest Layout
 

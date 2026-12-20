@@ -132,7 +132,7 @@ What it does:
 Operator order:
 
 1. Back up both MongoDB databases and record the backup location.
-2. Update or disable the `ML/News/SentimentBot.py:132-136` buyer-key consumer (tracked in issue #98). It reads buyer `apiKey`/`apiSecretKey` directly and will fail once secrets are stripped.
+2. Update or disable the `ML/tensorforce_ml/trading/strategies.py` buyer-key consumer (tracked in issue #98). It reads buyer `apiKey`/`apiSecretKey` directly and will fail once secrets are stripped.
 3. Run a dry-run: `cd backend && yarn migrate:keys` (or `node scripts/migrate-keys.js`). Review counts only.
 4. Confirm `ALLOW_LEGACY_PLAINTEXT_KEYS` and deploy the backend with the same `API_KEY_ENCRYPTION_KEY`.
 5. Apply: `cd backend && yarn migrate:keys --apply`. Re-run the same command to verify it reports zero changes.
@@ -144,7 +144,7 @@ Operator order:
 - [ ] **Do not deploy issue #46 to production until the frontend P0 Auth0-bearer issues #93, #94 and #95 ship.** The current WebD frontend sends no `Authorization` header, so production enforcement would break login, Profile, Shop and trading.
 - [ ] Configure Auth0 API audience/scopes, the SPA `audience` + `scope`, and the Action adding verified `email`/`email_verified` claims.
 - [ ] Set production env vars: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_ISSUER`, `API_KEY_ENCRYPTION_KEY`, `API_KEY_ENCRYPTION_KEY_ID`, `CORS_ORIGINS` (exact origins), `ALPACA_PAPER=true`, and server-side data keys if `/news` or bars are used.
-- [ ] Back up both databases, update/disable `ML/News/SentimentBot.py` (issue #98), run `yarn migrate:keys` dry-run, then `yarn migrate:keys --apply`, and re-run to confirm a no-op.
+- [ ] Back up both databases, update/disable `ML/tensorforce_ml/trading/strategies.py` (issue #98), run `yarn migrate:keys` dry-run, then `yarn migrate:keys --apply`, and re-run to confirm a no-op.
 - [ ] Confirm production startup fails closed when Auth0, encryption or CORS config is missing, and that anonymous protected routes return `401`.
 - [ ] Verify `/api/alpaca/*` uses per-user keys and that `/api/alpaca/bars/:symbol` uses only server-side market-data keys.
 - [ ] Set `FINNHUB_API_KEY`, `FMP_API_KEY` (and optional `UPSTREAM_TIMEOUT_MS`) for the market proxy and verify `/api/market/*` requires authentication.
