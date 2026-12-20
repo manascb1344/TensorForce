@@ -1,7 +1,9 @@
+import json
 from datetime import datetime
 from types import SimpleNamespace
 import sys
 import types
+import urllib.error
 
 import numpy as np
 import pandas as pd
@@ -306,3 +308,229 @@ def test_run_lstm_backtest_dispatches(monkeypatch):
     assert calls[0][0][0] is yahoo_backtesting
     assert calls[0][1]["parameters"]["symbol"] == "AAPL"
     assert calls[0][1]["parameters"]["lookback_window"] == strategies_module.LOOKBACK
+
+
+def test_load_buyer_credentials_requires_token_and_parses_backend(monkeypatch):
+    monkeypatch.delenv("ML_SERVICE_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="ML_SERVICE_TOKEN is required"):
+        strategies_module.load_buyer_credentials(1)
+
+    monkeypatch.setenv("ML_SERVICE_TOKEN", "service-token")
+    monkeypatch.setenv("BACKEND_BASE_URL", "https://backend.example/")
+    monkeypatch.setenv("BACKEND_TIMEOUT_SECONDS", "bad")
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "modelId": 3,
+                    "buyers": [
+                        {
+                            "index": 0,
+                            "userId": 1,
+                            "email": "a@example.com",
+                            "apiKey": "key",
+                            "apiSecretKey": "secret",
+                        }
+                    ],
+                    "unresolved": [{"index": 1, "reason": "missing"}],
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["method"] = request.get_method()
+        captured["headers"] = {
+            key.lower(): value for key, value in request.headers.items()
+        }
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(strategies_module.urllib.request, "urlopen", fake_urlopen)
+    buyers, unresolved = strategies_module.load_buyer_credentials(3)
+    assert captured["url"] == (
+        "https://backend.example/api/internal/buyer-credentials/3"
+    )
+    assert captured["method"] == "GET"
+    assert captured["headers"]["x-ml-service-token"] == "service-token"
+    assert captured["timeout"] == 10.0
+    assert buyers[0]["apiKey"] == "key"
+    assert unresolved == [{"index": 1, "reason": "missing"}]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        urllib.error.HTTPError(
+            "https://backend.example/api", 401, "Unauthorized", {}, None
+        ),
+        urllib.error.URLError("connection refused"),
+    ],
+)
+def test_load_buyer_credentials_reports_backend_failure(monkeypatch, failure):
+    monkeypatch.setenv("ML_SERVICE_TOKEN", "service-token")
+    monkeypatch.setattr(
+        strategies_module.urllib.request,
+        "urlopen",
+        lambda request, timeout: (_ for _ in ()).throw(failure),
+    )
+    with pytest.raises(RuntimeError, match="Backend buyer credential resolver failed"):
+        strategies_module.load_buyer_credentials(1)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        ["not-a-dict"],
+        {"modelId": 1},
+        {"buyers": [{"apiKey": "only-key"}], "unresolved": []},
+    ],
+)
+def test_load_buyer_credentials_rejects_malformed_response(monkeypatch, payload):
+    monkeypatch.setenv("ML_SERVICE_TOKEN", "service-token")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(payload).encode("utf-8")
+
+    monkeypatch.setattr(
+        strategies_module.urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(),
+    )
+    with pytest.raises(RuntimeError, match="malformed"):
+        strategies_module.load_buyer_credentials(1)
+
+
+def test_run_buyer_strategies_uses_resolved_credentials(monkeypatch, capsys):
+    import multiprocessing
+
+    load_calls = []
+
+    class FakeProcess:
+        def __init__(self, target, args):
+            self.target = target
+            self.args = args
+            self.started = False
+            self.joined = False
+            self.terminated = False
+
+        def start(self):
+            self.started = True
+
+        def join(self):
+            self.joined = True
+
+        def terminate(self):
+            self.terminated = True
+
+    class FakeContext:
+        def __init__(self):
+            self.processes = []
+
+        def Process(self, **kwargs):
+            process = FakeProcess(**kwargs)
+            self.processes.append(process)
+            return process
+
+    context = FakeContext()
+    monkeypatch.setattr(multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(
+        strategies_module, "load_dotenv_if_available", lambda: load_calls.append(True)
+    )
+    monkeypatch.setenv("SENTIMENT_SYMBOL", "AAPL")
+
+    monkeypatch.setattr(
+        strategies_module,
+        "load_buyer_credentials",
+        lambda model_id: (
+            [
+                {"apiKey": "key-1", "apiSecretKey": "secret-1"},
+                {"apiKey": "key-2", "apiSecretKey": "secret-2"},
+            ],
+            [{"index": 3, "reason": "missing"}],
+        ),
+    )
+    strategies_module.run_buyer_strategies()
+    assert load_calls == [True]
+    assert len(context.processes) == 2
+    assert context.processes[0].args == ("key-1", "secret-1", "AAPL")
+    assert all(process.started and process.joined for process in context.processes)
+    assert "Skipping 1 buyer" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        strategies_module,
+        "load_buyer_credentials",
+        lambda model_id: ([], []),
+    )
+    strategies_module.run_buyer_strategies()
+    assert "No buyer strategies configured" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        strategies_module,
+        "load_buyer_credentials",
+        lambda model_id: ([], [{"index": 0, "reason": "missing"}]),
+    )
+    with pytest.raises(SystemExit, match="No buyer credentials"):
+        strategies_module.run_buyer_strategies()
+
+
+def test_run_buyer_strategies_terminates_on_keyboard_interrupt(monkeypatch):
+    import multiprocessing
+
+    class InterruptingProcess:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.terminated = False
+            self.join_calls = 0
+            self.interrupt = True
+
+        def start(self):
+            pass
+
+        def join(self):
+            self.join_calls += 1
+            if self.interrupt:
+                self.interrupt = False
+                raise KeyboardInterrupt
+
+        def terminate(self):
+            self.terminated = True
+
+    class FakeContext:
+        def __init__(self):
+            self.processes = []
+
+        def Process(self, **kwargs):
+            process = InterruptingProcess(**kwargs)
+            self.processes.append(process)
+            return process
+
+    context = FakeContext()
+    monkeypatch.setattr(multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(strategies_module, "load_dotenv_if_available", lambda: None)
+    monkeypatch.setattr(
+        strategies_module,
+        "load_buyer_credentials",
+        lambda model_id: (
+            [{"apiKey": "key", "apiSecretKey": "secret"}],
+            [],
+        ),
+    )
+    strategies_module.run_buyer_strategies()
+    process = context.processes[0]
+    assert process.terminated is True
+    assert process.join_calls == 2

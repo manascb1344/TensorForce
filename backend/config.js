@@ -58,6 +58,7 @@ export function getConfig(env = process.env) {
 			allowLegacyDefault
 		),
 		alpacaPaper: parseBool(env.ALPACA_PAPER, true),
+		mlServiceToken: (env.ML_SERVICE_TOKEN || "").trim(),
 		alpacaKeyId: env.ALPACA_API_KEY || "",
 		alpacaSecretKey: env.ALPACA_API_SECRET || "",
 		apcaKeyId: env.APCA_API_KEY_ID || env.ALPACA_API_KEY || "",

@@ -43,6 +43,7 @@ const APP_DEFAULTS = {
 	apiKeyEncryptionKey: "",
 	keyId: "v1",
 	alpacaPaper: true,
+	mlServiceToken: "",
 	corsOrigins: [],
 };
 
@@ -192,7 +193,9 @@ export function createApp({
 		if (captureBodies) {
 			const originalJson = res.json.bind(res);
 			res.json = (body) => {
-				responseBody = body;
+				if (!req.path?.startsWith("/api/internal/")) {
+					responseBody = body;
+				}
 				return originalJson(body);
 			};
 		}
@@ -280,7 +283,7 @@ export function createApp({
 		};
 	};
 
-	const resolveUserKeys = async (identity) => {
+		const resolveUserKeys = async (identity) => {
 		if (!UserDetails || !identity) return { keys: null };
 		const doc = await UserDetails.findOne(
 			{ "user.auth0Sub": identity.sub },
@@ -305,6 +308,76 @@ export function createApp({
 			doc,
 			entry,
 		};
+	};
+
+	const resolveBuyerUserEntry = async (buyer, modelId) => {
+		let fingerprint =
+			typeof buyer.apiKeyFingerprint === "string"
+				? buyer.apiKeyFingerprint
+				: "";
+		if (!fingerprint && buyer.apiKey && encryptionKey) {
+			try {
+				const plainApiKey = decryptSecret(buyer.apiKey, {
+					key: encryptionKey,
+					aad: `buyer:${modelId}:apiKey`,
+					allowLegacyPlaintext,
+				});
+				fingerprint = secretFingerprint(plainApiKey, encryptionKey);
+			} catch {
+				fingerprint = "";
+			}
+		}
+		const buyerEmail = normalizeEmail(buyer.email);
+		const lookups = [];
+		if (buyer.userId !== undefined && buyer.userId !== null) {
+			lookups.push({
+				filter: { "user.user_id": buyer.userId },
+				matcher: (entry) =>
+					Number(entry.user_id) === Number(buyer.userId),
+			});
+		}
+		if (buyerEmail) {
+			lookups.push({
+				filter: { "user.email": buyerEmail },
+				matcher: (entry) =>
+					normalizeEmail(entry.email) === buyerEmail,
+			});
+		}
+		if (fingerprint) {
+			lookups.push({
+				filter: { "user.apiKeyFingerprint": fingerprint },
+				matcher: (entry) => entry.apiKeyFingerprint === fingerprint,
+			});
+		}
+		for (const lookup of lookups) {
+			const doc = await UserDetails.findOne(
+				lookup.filter,
+				KEY_PROJECTION
+			);
+			if (!doc) continue;
+			const entry = pickUserEntry(doc, lookup.matcher);
+			if (!entry) continue;
+			const decrypted = decryptKeysForEntry(entry);
+			if (!decrypted.apiKey || !decrypted.apiSecretKey) continue;
+			return {
+				userId: entry.user_id,
+				email: normalizeEmail(entry.email) || buyerEmail,
+				apiKey: decrypted.apiKey,
+				apiSecretKey: decrypted.apiSecretKey,
+			};
+		}
+		return null;
+	};
+
+	const requireMlServiceToken = (req, res, next) => {
+		const supplied =
+			typeof req.get("x-ml-service-token") === "string"
+				? req.get("x-ml-service-token")
+				: "";
+		if (!cfg.mlServiceToken || !safeEqual(supplied, cfg.mlServiceToken)) {
+			return sendError(res, 401, "Unauthorized");
+		}
+		return next();
 	};
 
 	const authorizeAuthUser = async (identity, targetEmail) => {
@@ -944,6 +1017,12 @@ export function createApp({
 						apiKeyFingerprint: fingerprint,
 						purchasedAt: new Date(),
 					};
+					if (
+						entry.user_id !== undefined &&
+						entry.user_id !== null
+					) {
+						buyerEntry.userId = entry.user_id;
+					}
 					if (buyerEmail) buyerEntry.email = buyerEmail;
 					const model = await ModelDetails.findOneAndUpdate(
 						{ model_id: modelId },
@@ -1345,6 +1424,61 @@ export function createApp({
 			return sendError(res, 500, "Internal server error");
 		}
 	});
+
+	app.get(
+		"/api/internal/buyer-credentials/:model_id",
+		requireMlServiceToken,
+		async (req, res) => {
+			if (!UserDetails) return dbUnavailable(res, "Customers");
+			if (!ModelDetails) return dbUnavailable(res, "Models");
+			const modelId = Number(req.params.model_id);
+			if (!Number.isInteger(modelId) || modelId <= 0) {
+				return sendError(res, 400, "Invalid model id");
+			}
+			try {
+				const model = await ModelDetails.findOne(
+					{ model_id: modelId },
+					{ buyers: 1 }
+				);
+				if (!model) {
+					return sendError(res, 404, "Model not found");
+				}
+				const buyers = Array.isArray(model.buyers) ? model.buyers : [];
+				const resolved = [];
+				const unresolved = [];
+				for (let index = 0; index < buyers.length; index += 1) {
+					const buyer = buyers[index] || {};
+					try {
+						const match = await resolveBuyerUserEntry(buyer, modelId);
+						if (!match) {
+							unresolved.push({
+								index,
+								reason: "Buyer keys could not be resolved",
+							});
+							continue;
+						}
+						resolved.push({
+							index,
+							userId: match.userId,
+							email: match.email,
+							apiKey: match.apiKey,
+							apiSecretKey: match.apiSecretKey,
+						});
+					} catch {
+						unresolved.push({
+							index,
+							reason: "Buyer keys could not be decrypted",
+						});
+					}
+				}
+				res.setHeader("Cache-Control", "no-store");
+				return res.json({ modelId, buyers: resolved, unresolved });
+			} catch (error) {
+				logRouteError(req, "Error resolving buyer credentials", error);
+				return sendError(res, 500, "Internal Server Error");
+			}
+		}
+	);
 
 	const alpacaRouter = createAlpacaRouter({
 		config: cfg,

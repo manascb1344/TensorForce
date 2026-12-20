@@ -14,6 +14,7 @@ export const modelDetailsSchema = new mongoose.Schema({
 	buyers: [
 		{
 			email: { type: String },
+			userId: { type: Number },
 			apiKeyFingerprint: { type: String },
 			purchasedAt: { type: Date },
 			apiKey: { type: String },

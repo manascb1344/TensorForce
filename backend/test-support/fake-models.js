@@ -53,6 +53,12 @@ const userFilterMatch = (doc, filter = {}) => {
 				normalizeEmail(entry.email) === normalizeEmail(filter["user.email"])
 		);
 	}
+	if (filter["user.apiKeyFingerprint"] !== undefined) {
+		return (doc.user || []).some(
+			(entry) =>
+				entry.apiKeyFingerprint === filter["user.apiKeyFingerprint"]
+		);
+	}
 	if (filter["user.user_id"] !== undefined) {
 		return (doc.user || []).some(
 			(entry) => Number(entry.user_id) === Number(filter["user.user_id"])
@@ -73,6 +79,13 @@ const pickUserIndex = (doc, filter = {}) => {
 		const index = entries.findIndex(
 			(entry) =>
 				normalizeEmail(entry.email) === normalizeEmail(filter["user.email"])
+		);
+		if (index >= 0) return index;
+	}
+	if (filter["user.apiKeyFingerprint"] !== undefined) {
+		const index = entries.findIndex(
+			(entry) =>
+				entry.apiKeyFingerprint === filter["user.apiKeyFingerprint"]
 		);
 		if (index >= 0) return index;
 	}

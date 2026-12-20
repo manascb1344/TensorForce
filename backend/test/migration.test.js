@@ -272,6 +272,46 @@ test("migrateKeys apply is idempotent on a second run", async () => {
 	assert.equal(state.modelUpdates.length, afterFirst.modelUpdates);
 });
 
+test("migrateKeys links buyers to matching users and remains idempotent", async () => {
+	const fixtures = makeFixtures();
+	fixtures.models[0].buyers.push(
+		{ email: "ONE@example.com", apiKey: "linked-by-email-key" },
+		{
+			apiKeyFingerprint: secretFingerprint(
+				"encrypted-key-3",
+				key
+			),
+		}
+	);
+	const { UserDetails, ModelDetails, state } = createMigrationFakes(fixtures);
+	const summary = await migrateKeys({
+		UserDetails,
+		ModelDetails,
+		key,
+		apply: true,
+	});
+	assert.equal(summary.buyersLinked, 2);
+	const emailBuyer = state.models[0].buyers.find(
+		(buyer) => buyer.email === "ONE@example.com"
+	);
+	assert.equal(emailBuyer.userId, 1);
+	const fingerprintBuyer = state.models[0].buyers.find(
+		(buyer) =>
+			buyer.apiKeyFingerprint ===
+			secretFingerprint("encrypted-key-3", key)
+	);
+	assert.equal(fingerprintBuyer.userId, 3);
+
+	const second = await migrateKeys({
+		UserDetails,
+		ModelDetails,
+		key,
+		apply: true,
+	});
+	assert.equal(second.buyersLinked, 0);
+	assert.equal(second.modelDocumentsChanged, 0);
+});
+
 test("migrateKeys dedupes converted buyers by fingerprint and email", async () => {
 	const { UserDetails, ModelDetails, state } = createMigrationFakes({
 		users: [],

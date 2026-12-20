@@ -12,8 +12,9 @@ const USAGE = `Usage: node scripts/migrate-keys.js [--dry-run] [--apply]
 Encrypts legacy plaintext Alpaca keys in both databases and replaces buyer
 secrets with key fingerprints. Dry-run is the default; pass --apply to write.
 Requires API_KEY_ENCRYPTION_KEY (32-byte base64 or 64-hex) in the repo-root .env.
-Before running --apply, back up both databases and update or disable the
-ML/tensorforce_ml/trading/strategies.py buyer-key consumer (issue #98).`;
+Before running --apply, back up both databases, confirm the ML buyer-key
+consumer uses the backend resolver (ML_SERVICE_TOKEN) or is disabled, and
+plan to set ALLOW_LEGACY_PLAINTEXT_KEYS=false after migration (issue #98).`;
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
@@ -54,7 +55,7 @@ try {
 
 if (apply) {
 	console.warn(
-		"Apply mode enabled. Confirm both databases are backed up and ML/tensorforce_ml/trading/strategies.py consumer (issue #98) is updated or disabled."
+		"Apply mode enabled. Confirm both databases are backed up, the ML buyer consumer uses the backend resolver (ML_SERVICE_TOKEN) or is disabled, and ALLOW_LEGACY_PLAINTEXT_KEYS is set to false after verification (issue #98)."
 	);
 }
 

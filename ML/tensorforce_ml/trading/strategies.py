@@ -7,6 +7,9 @@ need them.
 
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -138,34 +141,88 @@ def _run_single_buyer(api_key: str, api_secret: str, symbol: str) -> None:
     trader.run_all()
 
 
+def load_buyer_credentials(model_id: int) -> tuple[list[dict], list[dict]]:
+    """Resolve buyer Alpaca credentials through the authenticated backend.
+
+    The ML process never reads encrypted or plaintext buyer secrets from
+    MongoDB. It presents ``ML_SERVICE_TOKEN`` to the backend resolver, which
+    owns the encryption key and returns decrypted credentials for resolvable
+    buyers only.
+    """
+    token = env("ML_SERVICE_TOKEN")
+    if not token:
+        raise RuntimeError("ML_SERVICE_TOKEN is required to resolve buyer credentials")
+    base_url = env("BACKEND_BASE_URL", "http://127.0.0.1:5000").rstrip("/")
+    timeout_text = env("BACKEND_TIMEOUT_SECONDS", "10")
+    try:
+        timeout = float(timeout_text)
+    except (TypeError, ValueError):
+        timeout = 10.0
+    request = urllib.request.Request(
+        f"{base_url}/api/internal/buyer-credentials/{int(model_id)}",
+        headers={
+            "X-ML-Service-Token": token,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(
+            f"Backend buyer credential resolver failed with HTTP {error.code}"
+        ) from error
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        raise RuntimeError(
+            f"Backend buyer credential resolver failed: {error}"
+        ) from error
+    if not isinstance(payload, dict):
+        raise RuntimeError("Backend buyer credential response malformed")
+    buyers = payload.get("buyers")
+    unresolved = payload.get("unresolved", [])
+    if not isinstance(buyers, list) or not isinstance(unresolved, list):
+        raise RuntimeError("Backend buyer credential response malformed")
+    resolved: list[dict] = []
+    for buyer in buyers:
+        if (
+            not isinstance(buyer, dict)
+            or not isinstance(buyer.get("apiKey"), str)
+            or not isinstance(buyer.get("apiSecretKey"), str)
+        ):
+            raise RuntimeError("Backend buyer credential response malformed")
+        resolved.append(buyer)
+    return resolved, unresolved
+
+
 def run_buyer_strategies() -> None:
-    """Run the sentiment strategy for every buyer entry in MongoDB."""
+    """Run the sentiment strategy for every resolvable buyer from the backend."""
     load_dotenv_if_available()
     import multiprocessing
-    import pymongo
 
-    mongo_uri = env("MONGODB_URI")
-    if not mongo_uri:
-        raise SystemExit("MONGODB_URI is required to load buyer strategies")
-    client = pymongo.MongoClient(mongo_uri)
-    database = env("MODELS_DB_NAME", "models")
-    collection = env("MODELS_COLLECTION", "modeldetails")
-    document = client[database][collection].find_one(
-        {"model_id": int(env("MODEL_ID", "1"))}
-    )
-    buyers = (document or {}).get("buyers") or []
+    model_id = int(env("MODEL_ID", "1"))
+    buyers, unresolved = load_buyer_credentials(model_id)
+    if unresolved:
+        print(
+            f"Skipping {len(unresolved)} buyer(s) without resolvable Alpaca credentials"
+        )
     if not buyers:
+        if unresolved:
+            raise SystemExit(
+                "No buyer credentials could be resolved; check the backend "
+                "resolver, ML_SERVICE_TOKEN and migration state"
+            )
         print("No buyer strategies configured")
         return
 
     context = multiprocessing.get_context("spawn")
     processes = []
-    for keys in buyers:
+    for buyer in buyers:
         process = context.Process(
             target=_run_single_buyer,
             args=(
-                keys["apiKey"],
-                keys["apiSecretKey"],
+                buyer["apiKey"],
+                buyer["apiSecretKey"],
                 env("SENTIMENT_SYMBOL", "SPY"),
             ),
         )

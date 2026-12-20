@@ -598,6 +598,7 @@ test("POST /api/models/buyers/add/:model_id derives buyer metadata and rejects s
 		.send({});
 	assert.equal(added.status, 200);
 	const buyer = stores.state.models[0].buyers[0];
+	assert.equal(buyer.userId, 1);
 	assert.equal(buyer.email, "a@example.com");
 	assert.equal(buyer.apiKeyFingerprint, secretFingerprint("key-a", encryptionKey));
 	assert.ok(buyer.purchasedAt instanceof Date);
