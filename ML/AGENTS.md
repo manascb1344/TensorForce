@@ -47,7 +47,7 @@ ML/
 - PEP 8; typed public functions; services use app factories and injectable dependencies.
 
 ## ANTI-PATTERNS
-- Never click or refit a scaler on a single feature row; use the scaler saved with the model.
+- Never refit a scaler on a single feature row; use the scaler saved with the model.
 - Never add credentials or CWD-relative file paths.
 - Never duplicate feature engineering or backtest implementations across scripts.
 - Do not commit `*.h5`, scalers, `ML/models/`, or generated CSV/notebook output; see `.gitignore`.

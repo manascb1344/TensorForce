@@ -34,15 +34,18 @@ def _build_sentiment_strategy():
             api_secret: str | None = None,
         ):
             credentials = AlpacaCredentials.from_env()
-            resolved_key, resolved_secret = credentials.require()
+            if api_key and api_secret:
+                resolved_key, resolved_secret = api_key, api_secret
+            else:
+                resolved_key, resolved_secret = credentials.require()
             self.symbol = symbol
             self.sleeptime = "24H"
             self.last_trade = None
             self.cash_at_risk = cash_at_risk
             self.api = REST(
                 base_url=credentials.base_url,
-                key_id=api_key or resolved_key,
-                secret_key=api_secret or resolved_secret,
+                key_id=resolved_key,
+                secret_key=resolved_secret,
             )
             self.sentiment = FinBertSentiment()
 
