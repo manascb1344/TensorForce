@@ -152,6 +152,7 @@ const QuickTrade = () => {
 							id="qt-limit-price"
 							className={controlClasses}
 							type="number"
+							inputMode="decimal"
 							min="0"
 							step="any"
 							value={limitPrice}
@@ -167,6 +168,7 @@ const QuickTrade = () => {
 						id="qt-quantity"
 						className={controlClasses}
 						type="number"
+						inputMode="numeric"
 						min="1"
 						step="1"
 						value={quantity}

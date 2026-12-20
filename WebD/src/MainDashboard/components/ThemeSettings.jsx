@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { LuX } from "react-icons/lu";
 import { themeColors } from "../../constants/navigation";
 import { useStateContext } from "../contexts/ContextProvider";
@@ -12,15 +12,46 @@ const ThemeSettings = () => {
 	const { currentColor, currentMode, setColor, setMode, setThemeSettings } =
 		useStateContext();
 
-	const close = () => setThemeSettings(false);
+	const close = useCallback(() => setThemeSettings(false), [setThemeSettings]);
+	const dialogRef = useRef(null);
+	const closeButtonRef = useRef(null);
+	const restoreFocusRef = useRef(null);
 
 	useEffect(() => {
+		restoreFocusRef.current = document.activeElement;
+		closeButtonRef.current?.focus();
 		const handleKeyDown = (event) => {
-			if (event.key === "Escape") close();
+			if (event.key === "Escape") {
+				close();
+				return;
+			}
+			if (event.key !== "Tab") return;
+			const dialog = dialogRef.current;
+			if (!dialog) return;
+			const focusable = [...dialog.querySelectorAll(
+				'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+			)].filter((element) => element.getClientRects().length > 0);
+			if (focusable.length === 0) {
+				event.preventDefault();
+				dialog.focus();
+				return;
+			}
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
 		};
 		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, []);
+		return () => {
+			window.removeEventListener("keydown", handleKeyDown);
+			restoreFocusRef.current?.focus?.();
+		};
+	}, [close]);
 
 	return (
 		<div className="fixed inset-0 z-50">
@@ -30,13 +61,17 @@ const ThemeSettings = () => {
 				className="absolute inset-0 bg-page opacity-70"
 			/>
 			<aside
+				ref={dialogRef}
 				role="dialog"
+				aria-modal="true"
 				aria-label="Theme settings"
+				tabIndex={-1}
 				className="absolute inset-y-0 right-0 flex w-full max-w-xs flex-col border-l border-line bg-card"
 			>
 				<div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
 					<h2 className="text-md font-semibold text-fg">Settings</h2>
 					<button
+						ref={closeButtonRef}
 						type="button"
 						onClick={close}
 						aria-label="Close theme settings"

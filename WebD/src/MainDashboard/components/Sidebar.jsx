@@ -33,13 +33,11 @@ const NavLinkItem = ({ label, to, icon: Icon, match, onClick }) => {
 			aria-current={isActive ? "page" : undefined}
 		>
 			<>
-				<span
+				<Icon
+					size={18}
+					className={`shrink-0 ${isActive ? "text-accent" : ""}`}
 					aria-hidden="true"
-					className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full ${
-						isActive ? "bg-accent" : "bg-transparent"
-					}`}
 				/>
-				<Icon size={18} className="shrink-0" aria-hidden="true" />
 				<span className="truncate">{label}</span>
 			</>
 		</Link>
