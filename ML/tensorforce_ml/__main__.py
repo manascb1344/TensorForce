@@ -45,11 +45,13 @@ def _command_train(args: argparse.Namespace) -> None:
         Path(args.checkpoint) if args.checkpoint else models_dir / "checkpoint.txt"
     )
     processed = load_checkpoint(checkpoint)
+    trained = 0
+    failed = 0
     for symbol in symbols:
         if symbol in processed:
             continue
         try:
-            train_symbol(
+            model = train_symbol(
                 symbol,
                 models_dir,
                 epochs=args.epochs,
@@ -57,9 +59,21 @@ def _command_train(args: argparse.Namespace) -> None:
                 verbose=args.verbose,
             )
             append_checkpoint(checkpoint, symbol)
-            print(f"Trained {symbol}")
+            trained += 1
+            metrics = (getattr(model, "metadata", None) or {}).get("metrics", {})
+            accuracy = metrics.get("accuracy")
+            baseline = metrics.get("baseline_accuracy")
+            if accuracy is not None and baseline is not None:
+                print(
+                    f"Trained {symbol}: accuracy={accuracy:.4f} baseline={baseline:.4f}"
+                )
+            else:
+                print(f"Trained {symbol}")
         except Exception as error:  # noqa: BLE001 - continue batch
+            failed += 1
             print(f"Error processing {symbol}: {error}")
+    if failed and not trained:
+        raise SystemExit(1)
     print(f"Models saved to {models_dir}")
 
 

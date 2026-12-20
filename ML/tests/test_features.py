@@ -4,6 +4,7 @@ import pandas as pd
 from tensorforce_ml.features import (
     FEATURE_COLUMNS,
     add_features,
+    direction_labels,
     feature_matrix,
     prepare_split,
     scale_history,
@@ -63,3 +64,25 @@ def test_scale_history_uses_existing_scaler():
     scaled, scaler = scale_history(features, DummyScaler())
     assert isinstance(scaler, DummyScaler)
     assert np.allclose(scaled, features[FEATURE_COLUMNS].to_numpy() * 2)
+
+
+def test_direction_labels_are_always_binary_even_for_large_returns():
+    labels = direction_labels(np.array([-0.2, 0.0, 0.001, 0.5, 9.5]))
+    assert labels.tolist() == [0.0, 0.0, 1.0, 1.0, 1.0]
+
+
+def test_direction_labels_reject_non_finite_returns():
+    try:
+        direction_labels([0.1, float("nan")])
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_feature_matrix_labels_never_exceed_binary_range():
+    closes = np.linspace(100.0, 140.0, 130)
+    closes[-5:] *= 3.0
+    index = pd.date_range("2024-01-01", periods=len(closes), freq="D")
+    X, y = feature_matrix(pd.DataFrame({"Close": closes}, index=index))
+    assert X.shape[0] == y.shape[0]
+    assert set(np.unique(y)).issubset({0.0, 1.0})

@@ -20,6 +20,16 @@ FEATURE_COLUMNS = [
 ]
 
 
+def direction_labels(
+    returns: np.ndarray | list[float], *, threshold: float = 0.0
+) -> np.ndarray:
+    """Map returns to binary direction labels (1 when above threshold)."""
+    values = np.asarray(returns, dtype=float).reshape(-1)
+    if not np.isfinite(values).all():
+        raise ValueError("returns must be finite")
+    return (values > threshold).astype(float)
+
+
 def add_features(df: pd.DataFrame, price_col: str = "Close") -> pd.DataFrame:
     """Build the shared return/rolling feature frame from an OHLCV DataFrame."""
     if price_col not in df.columns:
@@ -40,7 +50,7 @@ def feature_matrix(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     """Return the cleaned feature matrix and 0/1 classification labels."""
     features = add_features(df).dropna()
     X = features[FEATURE_COLUMNS].to_numpy()
-    y = np.round(features["returns"].to_numpy() + 0.5)
+    y = direction_labels(features["returns"].to_numpy())
     return X, y
 
 
