@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
+	ToastContainer: () => null,
 }));
 
 vi.mock("../MainDashboard/CompanyFinancials/components/Search", () => ({

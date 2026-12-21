@@ -5,9 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
+	ToastContainer: () => null,
 }));
 
-vi.mock("@auth0/auth0-react", () => ({
+vi.mock("../auth/AuthProvider", () => ({
 	useAuth0: () => ({ user: { name: "Maya Kulkarni", email: "maya@example.com" } }),
 }));
 

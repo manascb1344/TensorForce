@@ -1,5 +1,5 @@
 import React from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth0 } from "../../auth/AuthProvider";
 import * as api from "../../lib/api";
 import useApi from "../../hooks/useApi";
 import {

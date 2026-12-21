@@ -4,9 +4,9 @@ module.exports = {
   darkMode: "class",
   theme: {
     fontFamily: {
-      sans: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
-      mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
-      poppins: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+      sans: ['"IBM Plex Sans"', '"IBM Plex Sans Fallback"', "ui-sans-serif", "system-ui", "sans-serif"],
+      mono: ['"IBM Plex Mono"', '"IBM Plex Mono Fallback"', "ui-monospace", "monospace"],
+      poppins: ['"IBM Plex Sans"', '"IBM Plex Sans Fallback"', "ui-sans-serif", "system-ui", "sans-serif"],
     },
     screens: {
       xs: "480px",

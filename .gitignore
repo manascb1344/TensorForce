@@ -50,3 +50,8 @@ ML/notebooks/*.svg
 *.njsproj
 *.sln
 *.sw?
+
+# Lighthouse / Playwright run artifacts
+.lh/
+test-results/
+playwright-report/

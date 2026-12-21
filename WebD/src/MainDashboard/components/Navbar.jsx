@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth0 } from "../../auth/AuthProvider";
 import { LuMenu, LuSettings, LuChevronDown, LuLogOut, LuUserRound } from "react-icons/lu";
 import { userMenu } from "../../constants/navigation";
 import { useStateContext } from "../contexts/ContextProvider";

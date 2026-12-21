@@ -8,6 +8,7 @@ import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
 import ThemeSettings from "./components/ThemeSettings";
 import Loader from "../components/ui/Loader";
+import ToastHost from "../components/ToastHost";
 import Dashboard from "./pages/Dashboard";
 
 const Positions = lazy(() => import("./pages/Positions"));
@@ -100,6 +101,7 @@ const Dashv2 = () => {
 					</main>
 				</div>
 			</div>
+			<ToastHost />
 		</div>
 	);
 };

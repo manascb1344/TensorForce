@@ -1,6 +1,6 @@
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth0 } from "../auth/AuthProvider";
 import Button from "./ui/Button";
 
 const Hero = () => {
@@ -42,25 +42,32 @@ const Hero = () => {
           </p>
           <div className="flex flex-wrap items-center gap-3">
             {!isLoading && (
-              <Button size="landing" onClick={openDashboard}>
+              <Button size="landing" onClick={openDashboard} data-landing-dashboard="true">
                 Open dashboard
               </Button>
             )}
-            <Button size="landing" variant="secondary" onClick={exploreFeatures}>
+            <Button size="landing" variant="secondary" onClick={exploreFeatures} data-landing-explore="true">
               Explore features
             </Button>
           </div>
         </div>
 
         <div className="min-w-0">
-          <img
-            src="/hero-dashboard.png"
-            alt="TensorForce dashboard showing portfolio chart and quick trade"
-            width={1440}
-            height={900}
-            fetchpriority="high"
-            className="h-auto w-full rounded-lg border border-line"
-          />
+          <picture className="block">
+            <source
+              srcSet="/hero-dashboard-720.webp 720w, /hero-dashboard-960.webp 960w, /hero-dashboard.webp 1440w"
+              sizes="(min-resolution: 1.5dppx) calc(100vw - 32px), 1440px"
+              type="image/webp"
+            />
+            <img
+              src="/hero-dashboard.png"
+              alt="TensorForce dashboard showing portfolio chart and quick trade"
+              width={1440}
+              height={900}
+              fetchpriority="high"
+              className="h-auto w-full rounded-lg border border-line"
+            />
+          </picture>
         </div>
       </div>
     </section>

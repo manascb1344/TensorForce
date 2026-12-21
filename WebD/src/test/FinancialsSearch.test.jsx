@@ -9,6 +9,7 @@ import {
 
 vi.mock("react-toastify", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
+	ToastContainer: () => null,
 }));
 
 vi.mock("../lib/api", async (importOriginal) => {

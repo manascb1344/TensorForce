@@ -5,7 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "vite build",
+		"build": "vite build && vite build --config vite.ssr.config.js && node scripts/prerender.mjs",
 		"preview": "vite preview",
 		"lint": "eslint .",
 		"test": "vitest run",
@@ -13,6 +13,7 @@
 	},
 	"dependencies": {
 		"@auth0/auth0-react": "^2.2.4",
+		"@auth0/auth0-spa-js": "^2.31.0",
 		"@emailjs/browser": "^4.3.3",
 		"@vercel/analytics": "^1.2.2",
 		"@vercel/speed-insights": "^1.0.10",

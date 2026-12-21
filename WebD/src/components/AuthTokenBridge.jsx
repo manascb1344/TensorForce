@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth0 } from "../auth/AuthProvider";
 import { auth0Audience } from "../config.js";
 import {
 	resetAuthTokenHandlers,

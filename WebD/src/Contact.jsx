@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import { Navbar, Footer } from "./components";
 import { Button } from "./components/ui";
 import { sendContactEmail } from "./lib/api";
+import ToastHost from "./components/ToastHost";
 
 const MAP_SRC =
   "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d241317.11609842432!2d72.74109995794971!3d19.08219783949561!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3be7c63066685b67%3A0x737f8c1b14f2d5c1!2sMumbai%2C%20Maharashtra!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin";
@@ -128,6 +129,7 @@ const Contact = () => {
         </div>
       </main>
       <Footer />
+      <ToastHost />
     </div>
   );
 };
