@@ -17,7 +17,7 @@
 	"dependencies": {
 		"@alpacahq/alpaca-trade-api": "^3.0.1",
 		"cors": "^2.8.5",
-		"dotenv": "^16.4.5",
+		"dotenv": "^18.0.10",
 		"express": "^4.18.2",
 		"express-oauth2-jwt-bearer": "^1.11.0",
 		"mongoose": "^8.1.0",
