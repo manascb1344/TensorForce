@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const mockUseAuth0 = vi.fn();
-vi.mock("@auth0/auth0-react", () => ({
+vi.mock("../auth/AuthProvider", () => ({
 	useAuth0: () => mockUseAuth0(),
 }));
 

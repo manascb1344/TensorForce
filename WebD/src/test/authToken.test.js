@@ -17,7 +17,7 @@ vi.mock("../config.js", () => ({
 	},
 }));
 
-vi.mock("@auth0/auth0-react", () => ({
+vi.mock("../auth/AuthProvider", () => ({
 	useAuth0: () => ({
 		isAuthenticated: state.isAuthenticated,
 		getAccessTokenSilently: state.getAccessTokenSilently,

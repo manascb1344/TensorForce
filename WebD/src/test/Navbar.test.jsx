@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("@auth0/auth0-react", () => ({
+vi.mock("../auth/AuthProvider", () => ({
 	useAuth0: () => ({
 		user: { name: "Maya Kulkarni", email: "a@example.com" },
 		logout: vi.fn(),

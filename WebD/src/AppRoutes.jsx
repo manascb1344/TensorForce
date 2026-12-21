@@ -1,13 +1,14 @@
-import React, { Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
-import { useAuth0 } from "@auth0/auth0-react";
+import React, { Suspense, lazy, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useAuth0 } from "./auth/AuthProvider";
 import App from "./App";
-import ErrorPage from "./ErrorPage";
-import Login from "./Login/Login";
-import Contact from "./Contact";
 import Loader from "./components/ui/Loader";
 import { ProtectedRoute } from "./components/ProtectedRoute";
-import Dashv2 from "./MainDashboard/Dashv2";
+
+const Login = lazy(() => import("./Login/Login"));
+const Contact = lazy(() => import("./Contact"));
+const ErrorPage = lazy(() => import("./ErrorPage"));
+const Dashv2 = lazy(() => import("./MainDashboard/Dashv2"));
 
 const Loading = () => (
 	<div className="flex min-h-screen items-center justify-center bg-page text-fg">
@@ -16,9 +17,20 @@ const Loading = () => (
 );
 
 const AppRoutes = () => {
-	const { isLoading } = useAuth0();
+	const { isLoading, isReady, ensureAuthLoaded } = useAuth0();
+	const location = useLocation();
+	const needsAuth =
+		location.pathname === "/login" ||
+		location.pathname === "/dashboardv2" ||
+		location.pathname.startsWith("/dashboardv2/");
 
-	if (isLoading) return <Loading />;
+	useEffect(() => {
+		if (needsAuth && !isReady) {
+			ensureAuthLoaded().catch(() => {});
+		}
+	}, [needsAuth, isReady, ensureAuthLoaded]);
+
+	if (isLoading || (needsAuth && !isReady)) return <Loading />;
 
 	return (
 		<Suspense fallback={<Loading />}>
