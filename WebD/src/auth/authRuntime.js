@@ -13,14 +13,18 @@ function hasAuthParams(search = window.location.search) {
 	return (CODE_RE.test(search) || ERROR_RE.test(search)) && STATE_RE.test(search);
 }
 
-export async function initAuthRuntime({ onRedirectCallback } = {}) {
-	const client = new Auth0Client({
+export function createAuthClient() {
+	return new Auth0Client({
 		domain: auth0Domain,
 		clientId: auth0ClientId,
 		cacheLocation: "localstorage",
 		useRefreshTokens: true,
 		authorizationParams: buildAuth0AuthorizationParams(window.location.origin),
 	});
+}
+
+export async function initAuthRuntime({ onRedirectCallback } = {}) {
+	const client = createAuthClient();
 
 	let user;
 	if (hasAuthParams()) {

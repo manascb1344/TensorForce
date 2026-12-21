@@ -15,6 +15,7 @@ const AUTH_REDIRECT_RE = /[?&](code|error)=/;
 const AUTH_STATE_RE = /[?&]state=/;
 
 function hasAuthCache() {
+	if (typeof window === "undefined") return false;
 	try {
 		for (let i = 0; i < window.localStorage.length; i += 1) {
 			const key = window.localStorage.key(i);
@@ -33,6 +34,7 @@ function hasAuthCache() {
 }
 
 function hasAuthRedirectParams() {
+	if (typeof window === "undefined") return false;
 	const search = window.location.search;
 	return AUTH_REDIRECT_RE.test(search) && AUTH_STATE_RE.test(search);
 }

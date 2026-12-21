@@ -42,11 +42,11 @@ const Hero = () => {
           </p>
           <div className="flex flex-wrap items-center gap-3">
             {!isLoading && (
-              <Button size="landing" onClick={openDashboard}>
+              <Button size="landing" onClick={openDashboard} data-landing-dashboard="true">
                 Open dashboard
               </Button>
             )}
-            <Button size="landing" variant="secondary" onClick={exploreFeatures}>
+            <Button size="landing" variant="secondary" onClick={exploreFeatures} data-landing-explore="true">
               Explore features
             </Button>
           </div>

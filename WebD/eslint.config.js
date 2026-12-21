@@ -8,6 +8,7 @@ export default [
 	{
 		ignores: [
 			"dist",
+			"dist-ssr",
 			"node_modules",
 			"coverage",
 			"backup",

@@ -130,7 +130,7 @@ const Navbar = () => {
   const closeMobile = () => setMobileOpen(false);
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-40 border-b border-line bg-page backdrop-blur">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-line bg-page">
       <nav
         className="container flex h-16 items-center justify-between gap-4"
         aria-label="Main"
@@ -182,19 +182,16 @@ const Navbar = () => {
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           onClick={() => setMobileOpen((value) => !value)}
         >
-          {mobileOpen ? (
-            <LuX size={18} aria-hidden="true" />
-          ) : (
-            <LuMenu size={18} aria-hidden="true" />
-          )}
+          <LuMenu size={18} aria-hidden="true" hidden={mobileOpen} />
+          <LuX size={18} aria-hidden="true" hidden={!mobileOpen} />
         </button>
       </nav>
 
-      {mobileOpen && (
-        <div
-          id="mobile-nav"
-          className="border-t border-line bg-page lg:hidden"
-        >
+      <div
+        id="mobile-nav"
+        hidden={!mobileOpen}
+        className="border-t border-line bg-page lg:hidden"
+      >
           <ul className="container flex flex-col py-2">
             {navLinks.map((link) => (
               <li key={link.href}>
@@ -218,6 +215,7 @@ const Navbar = () => {
               ) : (
                 <button
                   type="button"
+                  data-landing-signin="true"
                   onClick={() => {
                     closeMobile();
                     loginWithRedirect();
@@ -229,8 +227,7 @@ const Navbar = () => {
               )}
             </li>
           </ul>
-        </div>
-      )}
+      </div>
     </header>
   );
 };
