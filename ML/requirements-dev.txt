@@ -5,4 +5,4 @@ pytest-cov==5.0.0
 flask==3.0.1
 flask-cors==4.0.0
 scikit-learn==1.5.0
-joblib==1.4.2
+joblib==1.6.0
