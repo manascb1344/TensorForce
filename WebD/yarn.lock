@@ -15,14 +15,14 @@
     jose "^6.1.0"
     openid-client "^6.9.1"
 
-"@auth0/auth0-react@^2.2.4":
-  version "2.31.0"
-  resolved "https://registry.yarnpkg.com/@auth0/auth0-react/-/auth0-react-2.31.0.tgz#e5395eba37bf0dae6908e693d7c70493b84f0ba3"
-  integrity sha512-5zjM9434fgZ/loFK3g/qBPqnuloqhAJ8QoxXybyAAfarTj1JpW2mr1AiPsmwiIJ4IXIgVZIbT0llRtI3r6s/xA==
+"@auth0/auth0-react@^2.32.0":
+  version "2.32.0"
+  resolved "https://registry.yarnpkg.com/@auth0/auth0-react/-/auth0-react-2.32.0.tgz#b7fdd4447a76486425b0c9909d5fd7320226df23"
+  integrity sha512-GzZY9IyMWjM4P7BMReSMU1aQb9Sm0Xv0eeauIDCSJQN8+40bYGbN9uy6adgelkFVSMhSeKTdBOapjuKVrLvK0g==
   dependencies:
-    "@auth0/auth0-spa-js" "^2.31.0"
+    "@auth0/auth0-spa-js" "^2.32.0"
 
-"@auth0/auth0-spa-js@^2.31.0":
+"@auth0/auth0-spa-js@^2.31.0", "@auth0/auth0-spa-js@^2.32.0":
   version "2.32.0"
   resolved "https://registry.yarnpkg.com/@auth0/auth0-spa-js/-/auth0-spa-js-2.32.0.tgz#4423728c53c44f19549e66774bafce1f3c78af04"
   integrity sha512-H7LxRXhIeIO3Psq8QfP3J1CzY1ulwFZjtTCJguZjvFdEFVkygbqvFKoBgdmW+pOCN5eYkTHRPF707ajj4hZg5w==
