@@ -16,7 +16,7 @@
 		"@auth0/auth0-spa-js": "^2.31.0",
 		"@emailjs/browser": "^4.3.3",
 		"@vercel/analytics": "^1.2.2",
-		"@vercel/speed-insights": "^1.0.10",
+		"@vercel/speed-insights": "^2.1.1",
 		"react": "^18.2.0",
 		"react-calendar-heatmap": "^1.9.0",
 		"react-dom": "^18.2.0",
